@@ -1,0 +1,342 @@
+import { useState, type ReactNode } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Brain,
+  CheckCircle2,
+  ChevronDown,
+  Code2,
+  Coins,
+  Cpu,
+  Clock,
+  Hash,
+  ListTree,
+  Wrench,
+  X,
+  XCircle,
+} from "lucide-react";
+import type { Provider, Run, ToolInfo, TraceStep } from "../types";
+import {
+  formatCost,
+  formatDateTime,
+  formatDuration,
+  formatNumber,
+  prettyJson,
+  providerTitle,
+  statusLabel,
+  stepTypeLabel,
+} from "../lib/format";
+
+export function StatusPill({ status, small = false }: { status: string; small?: boolean }) {
+  const completed = status === "completed";
+  return (
+    <span className={`status-pill ${completed ? "is-success" : "is-danger"} ${small ? "is-small" : ""}`}>
+      {completed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+      {statusLabel(status)}
+    </span>
+  );
+}
+
+function stepIcon(step: TraceStep): ReactNode {
+  if (step.type === "tool") return <Wrench size={14} />;
+  if (step.type === "final") return <CheckCircle2 size={14} />;
+  if (step.type === "error") return <AlertTriangle size={14} />;
+  return <Brain size={14} />;
+}
+
+function prettyMaybe(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+function TraceStepItem({ step, last }: { step: TraceStep; last: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const isTool = step.type === "tool";
+  const meta = step.meta ?? {};
+  const hasExpandable = isTool && (step.input !== undefined || step.output_preview);
+  return (
+    <li className={`trace-item trace-item-${step.status} ${last ? "is-last" : ""}`}>
+      <div className="trace-rail">
+        <span className="trace-node">{stepIcon(step)}</span>
+        {!last && <span className="trace-line" />}
+      </div>
+      <div className="trace-content">
+        <div className="trace-kicker-row">
+          <span className="trace-kicker">{stepTypeLabel(step)}</span>
+          <span className="trace-duration">{formatDuration(step.duration_ms)}</span>
+        </div>
+        <h4>{step.title}</h4>
+        <p>{step.detail}</p>
+        {step.type === "llm" && (
+          <div className="trace-inline-meta">
+            <span>
+              <Cpu size={12} /> {String(meta.model ?? "")}
+            </span>
+            <span>إدخال {formatNumber(Number(meta.input_tokens ?? 0))}</span>
+            <span>إخراج {formatNumber(Number(meta.output_tokens ?? 0))}</span>
+          </div>
+        )}
+        {hasExpandable && (
+          <>
+            <button
+              type="button"
+              className="trace-expand"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+            >
+              <Code2 size={13} />
+              {expanded ? "إخفاء المدخلات والمخرجات" : "عرض المدخلات والمخرجات"}
+              <ChevronDown size={14} className={expanded ? "is-rotated" : ""} />
+            </button>
+            {expanded && (
+              <div className="trace-raw">
+                {step.input !== undefined && (
+                  <div>
+                    <span className="raw-label">المدخلات</span>
+                    <pre dir="ltr">{prettyJson(step.input)}</pre>
+                  </div>
+                )}
+                {step.output_preview && (
+                  <div>
+                    <span className="raw-label">مخرجات الأداة (مقتطف)</span>
+                    <pre dir="ltr">{prettyMaybe(step.output_preview)}</pre>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </li>
+  );
+}
+
+interface RunInspectorProps {
+  run: Run | null;
+  providers: Provider[];
+  tools: ToolInfo[];
+  loading?: boolean;
+  onClose?: () => void;
+  variant?: "panel" | "drawer";
+}
+
+export function RunInspector({
+  run,
+  providers,
+  tools,
+  loading = false,
+  onClose,
+  variant = "panel",
+}: RunInspectorProps) {
+  const totalTokens = run ? run.input_tokens + run.output_tokens : 0;
+  const inputShare = totalTokens ? Math.round((run!.input_tokens / totalTokens) * 100) : 0;
+  const [copied, setCopied] = useState(false);
+
+  const copyTrace = async () => {
+    if (!run) return;
+    const text = run.steps
+      .map((step, index) => `${index + 1}. [${stepTypeLabel(step)}] ${step.title}: ${step.detail}`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <div className={`inspector inspector-${variant}`} aria-label="أثر التنفيذ">
+      <div className="inspector-head">
+        <div className="inspector-title">
+          <span className="inspector-title-icon">
+            <Activity size={17} />
+          </span>
+          <div>
+            <strong>أثر التنفيذ</strong>
+            <small>الخطوات، الرموز، والتكلفة التقديرية</small>
+          </div>
+        </div>
+        {onClose && (
+          <button className="icon-btn" onClick={onClose} aria-label="إغلاق أثر التنفيذ">
+            <X size={18} />
+          </button>
+        )}
+      </div>
+
+      <div className="inspector-body">
+        {loading && (
+          <div className="inspector-empty">
+            <span className="spinner" aria-hidden="true" />
+            <h3>جارٍ تحميل أثر التنفيذ…</h3>
+            <p>نجلب الخطوات والرموز والتكلفة من سجل التنفيذ.</p>
+          </div>
+        )}
+
+        {!loading && !run && (
+          <div className="inspector-empty">
+            <span className="inspector-empty-icon">
+              <ListTree size={24} />
+            </span>
+            <h3>لا يوجد تنفيذ محدد</h3>
+            <p>
+              شغّل مهمة من المحادثة، أو اختر تنفيذًا من سجل التنفيذ، لعرض خطواته واستدعاءات
+              أدواته ورموزه وتكلفته التقديرية هنا.
+            </p>
+          </div>
+        )}
+
+        {!loading && run && (
+          <>
+            <section className="run-hero">
+              <div className="run-hero-top">
+                <span className="run-number">
+                  <Hash size={14} />
+                  تنفيذ {run.id}
+                </span>
+                <StatusPill status={run.status} small />
+              </div>
+              <h3>{run.agent_name}</h3>
+              <p className="run-task">{run.task}</p>
+              <div className="run-time">
+                <Clock size={13} />
+                {formatDateTime(run.created_at)}
+              </div>
+            </section>
+
+            <div className="inspector-metrics">
+              <div className="mini-metric">
+                <span className="mini-metric-icon">
+                  <Clock size={15} />
+                </span>
+                <small>المدة</small>
+                <strong>{formatDuration(run.duration_ms)}</strong>
+              </div>
+              <div className="mini-metric">
+                <span className="mini-metric-icon">
+                  <Brain size={15} />
+                </span>
+                <small>استدعاءات النموذج</small>
+                <strong>{formatNumber(run.llm_calls)}</strong>
+              </div>
+              <div className="mini-metric">
+                <span className="mini-metric-icon">
+                  <Wrench size={15} />
+                </span>
+                <small>استدعاءات الأدوات</small>
+                <strong>{formatNumber(run.tool_calls)}</strong>
+              </div>
+              <div className="mini-metric">
+                <span className="mini-metric-icon">
+                  <Hash size={15} />
+                </span>
+                <small>إجمالي الرموز</small>
+                <strong>{formatNumber(totalTokens)}</strong>
+              </div>
+            </div>
+
+            <section className="inspector-card token-card">
+              <div className="card-head-row">
+                <h4>تفصيل الرموز (Tokens)</h4>
+                <span>{formatNumber(totalTokens)}</span>
+              </div>
+              <p className="card-help">
+                الرموز هي الوحدات التي يقرأها النموذج ويكتبها؛ تُستخدم لتقدير الاستهلاك والتكلفة.
+              </p>
+              <div className="token-bar" aria-hidden="true">
+                <span className="token-bar-input" style={{ width: `${inputShare}%` }} />
+                <span className="token-bar-output" style={{ width: `${100 - inputShare}%` }} />
+              </div>
+              <div className="token-legend">
+                <span>
+                  <i className="legend-dot legend-input" />
+                  الإدخال: <b>{formatNumber(run.input_tokens)}</b>
+                </span>
+                <span>
+                  <i className="legend-dot legend-output" />
+                  الإخراج: <b>{formatNumber(run.output_tokens)}</b>
+                </span>
+              </div>
+            </section>
+
+            <section className="inspector-card cost-card">
+              <div className="cost-row">
+                <div>
+                  <small>التكلفة التقديرية</small>
+                  <strong>{formatCost(run.cost_usd, run.provider)}</strong>
+                </div>
+                <span className="cost-icon">
+                  <Coins size={19} />
+                </span>
+              </div>
+              <div className="cost-meta">
+                <span>
+                  المزوّد: <b>{providerTitle(providers, run.provider)}</b>
+                </span>
+                <span>
+                  النموذج: <code dir="ltr">{run.model}</code>
+                </span>
+              </div>
+              <p className="card-help">
+                {run.provider === "demo"
+                  ? "المحاكي التجريبي محلي ولا يستهلك رموزًا حقيقية؛ الأرقام تقديرية لأغراض التوضيح."
+                  : "تقدير استرشادي وفق أسعار معلنة لكل مليون رمز، وقد يختلف عن فاتورة المزوّد."}
+              </p>
+            </section>
+
+            {run.error && (
+              <section className="inspector-error" role="alert">
+                <AlertTriangle size={17} />
+                <div>
+                  <strong>سبب عدم اكتمال التنفيذ</strong>
+                  <p>{run.error}</p>
+                </div>
+              </section>
+            )}
+
+            {run.final_output && (
+              <section className="inspector-output">
+                <div className="card-head-row">
+                  <h4>الإجابة النهائية</h4>
+                  <span>{formatNumber(run.final_output.length)} حرفًا</span>
+                </div>
+                <p>{run.final_output}</p>
+              </section>
+            )}
+
+            <section className="trace-section">
+              <div className="card-head-row">
+                <h3>تسلسل التنفيذ</h3>
+                <button type="button" className="ghost-mini-btn" onClick={copyTrace}>
+                  {copied ? "تم النسخ" : "نسخ الأثر"}
+                </button>
+              </div>
+              <p className="trace-intro">
+                {formatNumber(run.steps.length)} خطوات مسجّلة. الخطوات أدناه هي ما نفّذه المحرّك
+                فعلياً، وليست عرضاً توضيحياً.
+              </p>
+              <ol className="trace-list">
+                {run.steps.map((step, index) => (
+                  <TraceStepItem
+                    key={`${step.type}-${index}`}
+                    step={step}
+                    last={index === run.steps.length - 1}
+                  />
+                ))}
+              </ol>
+              {run.tool_calls > 0 && tools.length > 0 && (
+                <p className="trace-footnote">
+                  الأدوات المتاحة في سجل المنصة: {tools.map((tool) => tool.title_ar).join("، ")}.
+                </p>
+              )}
+            </section>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

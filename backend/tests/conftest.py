@@ -1,0 +1,55 @@
+"""تجهيزات الاختبارات: بيئة معزولة وقاعدة بيانات مؤقتة لكل اختبار."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+ROOT = Path(__file__).resolve().parents[2]
+BACKEND_FILES = ROOT / "backend" / "data" / "files"
+
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+_KEY_VARS = (
+    "OPENAI_API_KEY",
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "WAKIL_OPENAI_API_KEY",
+    "WAKIL_OPENROUTER_API_KEY",
+    "WAKIL_GROQ_API_KEY",
+    "WAKIL_DEEPSEEK_API_KEY",
+    "OLLAMA_BASE_URL",
+    "WAKIL_OLLAMA_BASE_URL",
+)
+
+
+@pytest.fixture()
+def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """يعزل قواعد البيانات في مجلد مؤقت ويمنع تأثر الاختبارات بمفاتيح البيئة الحقيقية."""
+    monkeypatch.setenv("WAKIL_DB_PATH", str(tmp_path / "wakil.db"))
+    monkeypatch.setenv("WAKIL_BUSINESS_DB_PATH", str(tmp_path / "business.db"))
+    monkeypatch.setenv("WAKIL_DATA_FILES_DIR", str(BACKEND_FILES))
+    monkeypatch.setenv("WAKIL_SEED_DEMO", "true")
+    monkeypatch.setenv("WAKIL_SEED_DEMO_RUNS", "true")
+    for key in _KEY_VARS:
+        # تفريغ متغيرات المفاتيح يمنع تأثير ملف ‎.env المحلي على نتائج الاختبار
+        monkeypatch.setenv(key, "")
+
+    from backend.app.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.fixture()
+def client(isolated_env):
+    """عميل HTTP يشغّل دورة حياة التطبيق كاملة: تهيئة القواعد، البذر، ثم التنفيذ."""
+    from backend.app.main import create_app
+
+    with TestClient(create_app()) as test_client:
+        yield test_client

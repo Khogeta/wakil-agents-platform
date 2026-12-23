@@ -1,0 +1,587 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import {
+  Calculator,
+  Database,
+  FileText,
+  Info,
+  KeyRound,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Wrench,
+  X,
+} from "lucide-react";
+import type {
+  Agent,
+  AgentColor,
+  AgentIconName,
+  AgentPayload,
+  Provider,
+  ToolInfo,
+} from "../types";
+import { api, ApiError } from "../lib/api";
+import { agentColorVars } from "../lib/format";
+import {
+  AGENT_COLOR_OPTIONS,
+  AGENT_ICON_OPTIONS,
+  AgentAvatar,
+} from "./AgentAvatar";
+import { MarkdownContent } from "./MarkdownContent";
+
+interface AgentFormModalProps {
+  open: boolean;
+  agent: Agent | null;
+  providers: Provider[];
+  tools: ToolInfo[];
+  onClose: () => void;
+  onSaved: (agent: Agent, mode: "create" | "edit") => void;
+}
+
+const EMPTY_FORM: AgentPayload = {
+  name: "",
+  description: "",
+  instructions: "",
+  provider: "demo",
+  model: "demo-agent",
+  tools: ["file_reader"],
+  max_steps: 6,
+  memory_enabled: true,
+  memory_window: 3,
+  color: "teal",
+  icon: "sparkles",
+};
+
+const TEMPLATES: {
+  key: string;
+  label: string;
+  hint: string;
+  data: Partial<AgentPayload>;
+}[] = [
+  {
+    key: "research",
+    label: "باحث",
+    hint: "ملخصات موثقة من ملفات المعرفة",
+    data: {
+      name: "محلّل الأبحاث",
+      description: "يبحث في ملفات المعرفة المصرّح بها ويستخرج ملخصات موثقة بالمصدر.",
+      instructions:
+        "أنت محلل أبحاث دقيق يعمل باللغة العربية.\n- اقرأ ملفات المعرفة المصرّح بها واستخرج المعلومات المرتبطة بسؤال المستخدم فقط.\n- انقل الأرقام والشروط كما وردت حرفياً دون تخمين.\n- ابدأ بخلاصة قصيرة ثم اعرض التفاصيل، واذكر اسم الملف المصدر.",
+      tools: ["file_reader"],
+      max_steps: 4,
+      color: "teal",
+      icon: "search",
+    },
+  },
+  {
+    key: "analyst",
+    label: "محلّل بيانات",
+    hint: "استعلامات قراءة فقط وحسابات",
+    data: {
+      name: "محلّل البيانات",
+      description: "يستعلم من بيانات المبيعات والعملاء والموظفين ويجري الحسابات ويتحقق منها.",
+      instructions:
+        "أنت محلل بيانات منهجي يعمل باللغة العربية.\n- استخدم أداة قاعدة البيانات لاستخراج البيانات الفعلية، ولا تفترض أرقاماً من عندك.\n- استخدم الآلة الحاسبة للعمليات والنسب وتحقّق من النتيجة.\n- ابدأ بأهم النتائج ثم اعرض جدولاً يدعمها واذكر المصدر.",
+      tools: ["database_lookup", "calculator"],
+      max_steps: 6,
+      color: "amber",
+      icon: "bar-chart",
+    },
+  },
+  {
+    key: "reporter",
+    label: "مُعدّ تقارير",
+    hint: "تقارير تنفيذية من البيانات والملفات",
+    data: {
+      name: "مُعدّ التقارير",
+      description: "يصوغ تقارير تنفيذية منظمة تجمع بين بيانات المبيعات وملفات المعرفة.",
+      instructions:
+        "أنت معدّ تقارير تنفيذية محترف تكتب باللغة العربية.\n- ابدأ بملخص تنفيذي من ثلاث نقاط كحد أقصى.\n- اعرض النتائج الرئيسية ثم التوصيات مرتبة حسب الأولوية.\n- اربط كل رقم بالمصدر الذي حصلت عليه منه.",
+      tools: ["database_lookup", "file_reader"],
+      max_steps: 6,
+      color: "violet",
+      icon: "file-text",
+    },
+  },
+];
+
+const TOOL_ICONS: Record<string, typeof Calculator> = {
+  calculator: Calculator,
+  database_lookup: Database,
+  file_reader: FileText,
+};
+
+export function AgentFormModal({
+  open,
+  agent,
+  providers,
+  tools,
+  onClose,
+  onSaved,
+}: AgentFormModalProps) {
+  const [form, setForm] = useState<AgentPayload>(EMPTY_FORM);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const isEdit = Boolean(agent);
+
+  useEffect(() => {
+    if (!open) return;
+    if (agent) {
+      setForm({
+        name: agent.name,
+        description: agent.description,
+        instructions: agent.instructions,
+        provider: agent.provider,
+        model: agent.model,
+        tools: [...agent.tools],
+        max_steps: agent.max_steps,
+        memory_enabled: agent.memory_enabled,
+        memory_window: agent.memory_window,
+        color: agent.color,
+        icon: agent.icon,
+      });
+    } else {
+      const demo = providers.find((provider) => provider.is_demo);
+      setForm({
+        ...EMPTY_FORM,
+        provider: demo?.id ?? "demo",
+        model: demo?.models[0] ?? "demo-agent",
+      });
+    }
+    setError("");
+    setSaving(false);
+  }, [open, agent, providers]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.body.classList.add("modal-open");
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.classList.remove("modal-open");
+    };
+  }, [open, saving, onClose]);
+
+  if (!open) return null;
+
+  const selectedProvider = providers.find((provider) => provider.id === form.provider);
+  const palette = agentColorVars(form.color);
+
+  const set = <K extends keyof AgentPayload>(key: K, value: AgentPayload[K]) => {
+    setForm((previous) => ({ ...previous, [key]: value }));
+    setError("");
+  };
+
+  const applyTemplate = (data: Partial<AgentPayload>) => {
+    setForm((previous) => ({ ...previous, ...data }));
+    setError("");
+  };
+
+  const changeProvider = (providerId: string) => {
+    const provider = providers.find((item) => item.id === providerId);
+    if (!provider) return;
+    setForm((previous) => ({
+      ...previous,
+      provider: provider.id,
+      model: provider.models[0] ?? previous.model,
+    }));
+    setError("");
+  };
+
+  const toggleTool = (name: string) => {
+    setForm((previous) => ({
+      ...previous,
+      tools: previous.tools.includes(name)
+        ? previous.tools.filter((tool) => tool !== name)
+        : [...previous.tools, name],
+    }));
+    setError("");
+  };
+
+  const submit = async () => {
+    const name = form.name.trim();
+    const instructions = form.instructions.trim();
+    if (name.length < 2) {
+      setError("اسم الوكيل مطلوب، ويجب ألا يقل عن حرفين.");
+      return;
+    }
+    if (instructions.length < 10) {
+      setError("تعليمات الوكيل مطلوبة، ويجب ألا تقل عن 10 أحرف.");
+      return;
+    }
+    if (!form.model) {
+      setError("اختر نموذجاً لغوياً للوكيل.");
+      return;
+    }
+    const payload: AgentPayload = {
+      ...form,
+      name,
+      description: form.description.trim(),
+      instructions,
+      memory_window: form.memory_enabled ? Math.max(1, form.memory_window) : form.memory_window,
+    };
+    setSaving(true);
+    setError("");
+    try {
+      const saved = agent
+        ? await api.updateAgent(agent.id, payload)
+        : await api.createAgent(payload);
+      onSaved(saved, agent ? "edit" : "create");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "تعذّر حفظ الوكيل. حاول مرة أخرى.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      className="modal-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose();
+      }}
+    >
+      <div className="modal agent-modal" role="dialog" aria-modal="true" aria-labelledby="agent-modal-title">
+        <div className="modal-head">
+          <div className="modal-head-title">
+            <span className="modal-icon" style={{ background: palette.soft, color: palette.color }}>
+              <Sparkles size={19} />
+            </span>
+            <div>
+              <h2 id="agent-modal-title">{isEdit ? "تعديل إعدادات الوكيل" : "إنشاء وكيل جديد"}</h2>
+              <p>حدّد دوره، ونموذجه اللغوي، والأدوات المصرّح له باستخدامها.</p>
+            </div>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} disabled={saving} aria-label="إغلاق النافذة">
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {!isEdit && (
+            <div className="template-row">
+              <span className="template-label">
+                <Sparkles size={14} /> ابدأ من قالب سريع
+              </span>
+              <div className="template-chips">
+                {TEMPLATES.map((template) => (
+                  <button
+                    key={template.key}
+                    type="button"
+                    className="template-chip"
+                    onClick={() => applyTemplate(template.data)}
+                    title={template.hint}
+                  >
+                    {template.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">1</span>
+              <div>
+                <h3>هوية الوكيل</h3>
+                <p>اسم واضح ووصف قصير يوضّح مسؤوليته للفريق.</p>
+              </div>
+            </div>
+            <div className="field-grid">
+              <div className="field">
+                <label htmlFor="agent-name">اسم الوكيل</label>
+                <input
+                  id="agent-name"
+                  className="text-input"
+                  value={form.name}
+                  onChange={(event) => set("name", event.target.value)}
+                  placeholder="مثال: مساعد خدمة العملاء"
+                  maxLength={60}
+                  autoFocus
+                />
+                <span className="field-hint">{form.name.length}/60</span>
+              </div>
+              <div className="field">
+                <label htmlFor="agent-desc">الوصف (اختياري)</label>
+                <input
+                  id="agent-desc"
+                  className="text-input"
+                  value={form.description}
+                  onChange={(event) => set("description", event.target.value)}
+                  placeholder="ماذا يفعل هذا الوكيل؟"
+                  maxLength={240}
+                />
+              </div>
+            </div>
+            <div className="appearance-row">
+              <div className="appearance-group">
+                <span className="mini-label">الأيقونة</span>
+                <div className="icon-picker">
+                  {AGENT_ICON_OPTIONS.map((option) => (
+                    <button
+                      key={option.name}
+                      type="button"
+                      className={`icon-choice ${form.icon === option.name ? "is-active" : ""}`}
+                      onClick={() => set("icon", option.name as AgentIconName)}
+                      title={option.label}
+                      aria-label={`أيقونة ${option.label}`}
+                      aria-pressed={form.icon === option.name}
+                    >
+                      <AgentAvatar icon={option.name} color={form.color} size={28} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="appearance-group">
+                <span className="mini-label">اللون</span>
+                <div className="color-picker">
+                  {AGENT_COLOR_OPTIONS.map((option) => {
+                    const swatch = agentColorVars(option.name as AgentColor);
+                    return (
+                      <button
+                        key={option.name}
+                        type="button"
+                        className={`color-choice ${form.color === option.name ? "is-active" : ""}`}
+                        style={{ "--swatch": swatch.color, "--swatch-soft": swatch.soft } as CSSProperties}
+                        onClick={() => set("color", option.name as AgentColor)}
+                        title={option.label}
+                        aria-label={`لون ${option.label}`}
+                        aria-pressed={form.color === option.name}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">2</span>
+              <div>
+                <h3>التعليمات والنظام</h3>
+                <p>توجيهات الوكيل الدائمة: دوره، أسلوبه، حدوده، وكيفية تعامله مع النتائج.</p>
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="agent-instructions">تعليمات النظام</label>
+              <textarea
+                id="agent-instructions"
+                className="text-area"
+                rows={6}
+                value={form.instructions}
+                onChange={(event) => set("instructions", event.target.value)}
+                placeholder="أنت وكيل متخصص في… ابدأ دائماً بـ… اعتمد على مخرجات الأدوات ولا تختلق…"
+                maxLength={8000}
+              />
+              <span className="field-hint">{form.instructions.length}/8000</span>
+            </div>
+            {form.instructions.trim().length > 20 && (
+              <details className="instructions-preview">
+                <summary>معاينة التعليمات كما ستُعرض على النموذج</summary>
+                <MarkdownContent content={form.instructions} />
+              </details>
+            )}
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">3</span>
+              <div>
+                <h3>النموذج اللغوي</h3>
+                <p>اختر مزوّد النموذج والنموذج الذي يحلّل المهمة ويختار الأدوات.</p>
+              </div>
+            </div>
+            <div className="field-grid two">
+              <div className="field">
+                <label htmlFor="agent-provider">المزوّد</label>
+                <select
+                  id="agent-provider"
+                  className="select-input"
+                  value={form.provider}
+                  onChange={(event) => changeProvider(event.target.value)}
+                >
+                  {providers.map((provider) => (
+                    <option
+                      key={provider.id}
+                      value={provider.id}
+                      disabled={!provider.configured && provider.id !== form.provider}
+                    >
+                      {provider.title_ar}
+                      {provider.is_demo ? " — جاهز" : provider.configured ? " — مهيأ" : " — يحتاج مفتاحاً"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="agent-model">النموذج</label>
+                <select
+                  id="agent-model"
+                  className="select-input"
+                  value={form.model}
+                  onChange={(event) => set("model", event.target.value)}
+                >
+                  {(selectedProvider?.models ?? [form.model]).map((model) => (
+                    <option key={model} value={model}>
+                      {model}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            {selectedProvider && (
+              <div className={`provider-note ${selectedProvider.configured ? "" : "is-warning"}`}>
+                {selectedProvider.configured ? <Info size={16} /> : <KeyRound size={16} />}
+                <div>
+                  <p>{selectedProvider.description_ar}</p>
+                  <small>
+                    {selectedProvider.configured
+                      ? selectedProvider.key_hint_ar || "هذا المزوّد جاهز للاستخدام."
+                      : selectedProvider.key_hint_ar}
+                  </small>
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">4</span>
+              <div>
+                <h3>الأدوات المصرّح بها</h3>
+                <p>لا يستطيع الوكيل استدعاء أي أداة لم تفعّلها هنا. كل أداة تعمل ضمن صلاحيات محددة.</p>
+              </div>
+            </div>
+            <div className="tool-options">
+              {tools.map((tool) => {
+                const Icon = TOOL_ICONS[tool.name] ?? Wrench;
+                const checked = form.tools.includes(tool.name);
+                return (
+                  <button
+                    key={tool.name}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={checked}
+                    className={`tool-option ${checked ? "is-checked" : ""}`}
+                    onClick={() => toggleTool(tool.name)}
+                  >
+                    <span className="tool-option-icon">
+                      <Icon size={19} />
+                    </span>
+                    <span className="tool-option-body">
+                      <span className="tool-option-title">
+                        {tool.title_ar}
+                        <code dir="ltr">{tool.name}</code>
+                      </span>
+                      <span className="tool-option-desc">{tool.description_ar}</span>
+                      <span className="tool-option-meta">
+                        <ShieldCheck size={13} /> {tool.permission_ar}
+                      </span>
+                    </span>
+                    <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
+                      {checked && <span />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {tools.length === 0 && <p className="empty-note">لم تُسجَّل أدوات بعد.</p>}
+            {form.tools.length === 0 && (
+              <p className="inline-warning">
+                لن يتمكن الوكيل من الوصول إلى البيانات أو الملفات أو إجراء الحسابات ما لم تفعّل أداة واحدة على الأقل.
+              </p>
+            )}
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">5</span>
+              <div>
+                <h3>الحدود والذاكرة</h3>
+                <p>تحكّم في عدد جولات استخدام الأدوات، وفي استمرارية السياق بين المهام.</p>
+              </div>
+            </div>
+            <div className="range-field">
+              <div className="range-head">
+                <label htmlFor="agent-max-steps">الحد الأقصى لخطوات التنفيذ</label>
+                <span className="range-value">{form.max_steps} خطوات</span>
+              </div>
+              <input
+                id="agent-max-steps"
+                type="range"
+                min={1}
+                max={12}
+                step={1}
+                value={form.max_steps}
+                onChange={(event) => set("max_steps", Number(event.target.value))}
+              />
+              <p className="field-hint">
+                أقصى عدد جولات يستخدم فيها الوكيل الأدوات قبل أن يصوغ إجابته النهائية. عند بلوغ الحد
+                يتوقف طلب المزيد من الأدوات.
+              </p>
+            </div>
+
+            <div className="switch-row">
+              <div>
+                <strong>ذاكرة المحادثة</strong>
+                <p>تمرير ملخصات آخر المهام الناجحة لهذا الوكيل ضمن سياق المهمة الجديدة.</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={form.memory_enabled}
+                aria-label="تفعيل ذاكرة المحادثة"
+                className={`switch ${form.memory_enabled ? "is-on" : ""}`}
+                onClick={() => set("memory_enabled", !form.memory_enabled)}
+              >
+                <span />
+              </button>
+            </div>
+
+            {form.memory_enabled && (
+              <div className="range-field range-sub">
+                <div className="range-head">
+                  <label htmlFor="agent-memory-window">نافذة الذاكرة</label>
+                  <span className="range-value">{form.memory_window} مهام سابقة</span>
+                </div>
+                <input
+                  id="agent-memory-window"
+                  type="range"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={form.memory_window}
+                  onChange={(event) => set("memory_window", Number(event.target.value))}
+                />
+                <p className="field-hint">
+                  عدد المهام السابقة التي تُلخَّص وتُمرَّر إلى النموذج. القيم الأكبر تعطي استمرارية
+                  أكثر لكنها تستهلك رموزًا إضافية. الذاكرة الكاملة مع الاسترجاع تأتي في المرحلة الرابعة.
+                </p>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <div className="modal-foot">
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
+              إلغاء
+            </button>
+            <button type="button" className="btn btn-primary" onClick={submit} disabled={saving}>
+              {saving && <Loader2 size={16} className="spin" />}
+              {isEdit ? "حفظ التعديلات" : "إنشاء الوكيل"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

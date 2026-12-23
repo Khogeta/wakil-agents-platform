@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw } from "lucide-react";
+import type { Agent, Provider, RouteName, RouteState, Run, Stats, ToolInfo } from "./types";
+import { api, ApiError } from "./lib/api";
+import { BrandMark } from "./components/BrandMark";
+import { Sidebar } from "./components/Sidebar";
+import { CHAT_STORAGE_KEY, ChatPage } from "./pages/ChatPage";
+import { AgentsPage } from "./pages/AgentsPage";
+import { HistoryPage } from "./pages/HistoryPage";
+import { ToolsPage } from "./pages/ToolsPage";
+
+type ToastTone = "success" | "error" | "info";
+
+interface ToastState {
+  id: number;
+  message: string;
+  tone: ToastTone;
+}
+
+const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools"];
+const SELECTED_AGENT_KEY = "wakil:selected-agent";
+
+function parseRoute(): RouteState {
+  const raw = window.location.hash.replace(/^#\/?/, "");
+  const [path, queryString = ""] = raw.split("?");
+  const name = (ROUTE_NAMES as string[]).includes(path) ? (path as RouteName) : "chat";
+  const params = new URLSearchParams(queryString);
+  const rawRun = Number(params.get("run"));
+  const runId = Number.isInteger(rawRun) && rawRun > 0 ? rawRun : null;
+  return { name, runId };
+}
+
+function routeHash(name: RouteName, runId: number | null = null): string {
+  return runId ? `#/${name}?run=${runId}` : `#/${name}`;
+}
+
+function App() {
+  const [route, setRoute] = useState<RouteState>(() => parseRoute());
+  const [bootLoading, setBootLoading] = useState(true);
+  const [bootError, setBootError] = useState("");
+
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [tools, setTools] = useState<ToolInfo[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [recentRuns, setRecentRuns] = useState<Run[]>([]);
+
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(() => {
+    try {
+      return localStorage.getItem(SELECTED_AGENT_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [chatResetKey, setChatResetKey] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const notify = useCallback((message: string, tone: ToastTone = "success") => {
+    setToast({ id: Date.now(), message, tone });
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(
+      () => setToast(null),
+      tone === "error" ? 5200 : 3400,
+    );
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setRoute(parseRoute());
+    window.addEventListener("hashchange", onHashChange);
+    if (!window.location.hash) {
+      window.history.replaceState(null, "", "#/chat");
+    }
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const boot = useCallback(async () => {
+    setBootLoading(true);
+    setBootError("");
+    try {
+      const [agentsData, providersData, toolsData, statsData, runsData] = await Promise.all([
+        api.agents(),
+        api.providers(),
+        api.tools(),
+        api.stats(),
+        api.runs({ limit: 5 }),
+      ]);
+      setAgents(agentsData);
+      setProviders(providersData);
+      setTools(toolsData);
+      setStats(statsData);
+      setRecentRuns(runsData.items);
+    } catch (error) {
+      setBootError(
+        error instanceof ApiError
+          ? error.message
+          : "تعذّر الاتصال بخادم منصة «وكيل». تأكد من تشغيل الخادم الخلفي ثم أعد المحاولة.",
+      );
+    } finally {
+      setBootLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void boot();
+  }, [boot]);
+
+  const refreshCore = useCallback(async () => {
+    try {
+      const [agentsData, statsData, runsData] = await Promise.all([
+        api.agents(),
+        api.stats(),
+        api.runs({ limit: 5 }),
+      ]);
+      setAgents(agentsData);
+      setStats(statsData);
+      setRecentRuns(runsData.items);
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : "تعذّر تحديث بيانات مساحة العمل.";
+      notify(message, "error");
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    if (agents.length === 0) return;
+    if (!selectedAgentId || !agents.some((agent) => agent.id === selectedAgentId)) {
+      const nextId = agents[0].id;
+      setSelectedAgentId(nextId);
+      try {
+        localStorage.setItem(SELECTED_AGENT_KEY, nextId);
+      } catch {
+        // التخزين المحلي غير متاح؛ الاختيار يبقى في الذاكرة
+      }
+    }
+  }, [agents, selectedAgentId]);
+
+  const selectAgent = useCallback((agent: Agent) => {
+    setSelectedAgentId(agent.id);
+    try {
+      localStorage.setItem(SELECTED_AGENT_KEY, agent.id);
+    } catch {
+      // تجاهل
+    }
+  }, []);
+
+  const navigate = useCallback((name: RouteName, runId: number | null = null) => {
+    const next = routeHash(name, runId);
+    if (window.location.hash === next) {
+      setRoute(parseRoute());
+    } else {
+      window.location.hash = next;
+    }
+    setSidebarOpen(false);
+  }, []);
+
+  const openRun = useCallback(
+    (runId: number) => {
+      navigate("history", runId);
+    },
+    [navigate],
+  );
+
+  const newChat = useCallback(() => {
+    try {
+      sessionStorage.removeItem(CHAT_STORAGE_KEY);
+    } catch {
+      // تجاهل
+    }
+    setChatResetKey((key) => key + 1);
+    navigate("chat");
+  }, [navigate]);
+
+  const openChatWithAgent = useCallback(
+    (agent: Agent) => {
+      selectAgent(agent);
+      navigate("chat");
+    },
+    [navigate, selectAgent],
+  );
+
+  if (bootLoading) {
+    return (
+      <div className="boot-screen" dir="rtl">
+        <BrandMark size="lg" />
+        <h1>وكيل</h1>
+        <p>جارٍ تجهيز مساحة العمل وبيانات الوكلاء…</p>
+        <Loader2 size={22} className="spin boot-spinner" />
+      </div>
+    );
+  }
+
+  if (bootError) {
+    return (
+      <div className="boot-screen" dir="rtl">
+        <span className="boot-error-icon">
+          <AlertTriangle size={30} />
+        </span>
+        <h1>تعذّر تشغيل مساحة العمل</h1>
+        <p>{bootError}</p>
+        <button type="button" className="btn btn-primary" onClick={() => void boot()}>
+          <RefreshCw size={16} />
+          إعادة المحاولة
+        </button>
+      </div>
+    );
+  }
+
+  const selectedAgent = agents.find((agent) => agent.id === selectedAgentId) ?? null;
+
+  return (
+    <div className="app-shell" dir="rtl">
+      <Sidebar
+        route={route}
+        agents={agents}
+        stats={stats}
+        recentRuns={recentRuns}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onNavigate={(name) => navigate(name)}
+        onOpenRun={openRun}
+        onNewChat={newChat}
+      />
+      <button
+        type="button"
+        className={`sidebar-scrim ${sidebarOpen ? "is-visible" : ""}`}
+        onClick={() => setSidebarOpen(false)}
+        aria-label="إغلاق القائمة الجانبية"
+        tabIndex={sidebarOpen ? 0 : -1}
+      />
+
+      <main className="app-main">
+        {route.name === "chat" && (
+          <ChatPage
+            key={chatResetKey}
+            agents={agents}
+            selectedAgent={selectedAgent}
+            providers={providers}
+            tools={tools}
+            onSelectAgent={selectAgent}
+            onManageAgents={() => navigate("agents")}
+            onOpenSidebar={() => setSidebarOpen(true)}
+            onNewChat={newChat}
+            onRunFinished={refreshCore}
+          />
+        )}
+        {route.name === "agents" && (
+          <AgentsPage
+            agents={agents}
+            providers={providers}
+            tools={tools}
+            onRefresh={refreshCore}
+            onOpenChat={openChatWithAgent}
+            notify={notify}
+          />
+        )}
+        {route.name === "history" && (
+          <HistoryPage
+            agents={agents}
+            providers={providers}
+            tools={tools}
+            stats={stats}
+            runId={route.runId}
+            onOpenRun={openRun}
+            onCloseRun={() => navigate("history")}
+            onRefreshCore={refreshCore}
+            onGoChat={() => navigate("chat")}
+          />
+        )}
+        {route.name === "tools" && <ToolsPage tools={tools} />}
+      </main>
+
+      {toast && (
+        <div key={toast.id} className={`toast toast-${toast.tone}`} role="status" aria-live="polite">
+          {toast.tone === "success" && <CheckCircle2 size={18} />}
+          {toast.tone === "error" && <AlertCircle size={18} />}
+          {toast.tone === "info" && <Info size={18} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default App;

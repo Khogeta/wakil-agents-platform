@@ -1,0 +1,76 @@
+import type {
+  Agent,
+  AgentPayload,
+  Health,
+  Provider,
+  Run,
+  RunList,
+  Stats,
+  ToolInfo,
+} from "../types";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new ApiError("تعذّر الاتصال بخادم منصة «وكيل». تأكد من تشغيل الخادم الخلفي ثم أعد المحاولة.");
+  }
+
+  let payload: unknown = null;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    payload = await response.json().catch(() => null);
+  }
+
+  if (!response.ok) {
+    const detail =
+      payload && typeof payload === "object" && "detail" in payload
+        ? String((payload as { detail: unknown }).detail)
+        : "";
+    throw new ApiError(detail || `فشل الطلب (رمز الخطأ ${response.status}). حاول مرة أخرى.`, response.status);
+  }
+  return payload as T;
+}
+
+export const api = {
+  health: () => request<Health>("/health"),
+  agents: () => request<Agent[]>("/agents"),
+  createAgent: (payload: AgentPayload) =>
+    request<Agent>("/agents", { method: "POST", body: JSON.stringify(payload) }),
+  updateAgent: (id: string, payload: Partial<AgentPayload>) =>
+    request<Agent>(`/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteAgent: (id: string) => request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
+  providers: () => request<Provider[]>("/providers"),
+  tools: () => request<ToolInfo[]>("/tools"),
+  stats: () => request<Stats>("/stats"),
+  runs: (params: { agentId?: string; status?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.agentId) query.set("agent_id", params.agentId);
+    if (params.status) query.set("status", params.status);
+    query.set("limit", String(params.limit ?? 100));
+    return request<RunList>(`/runs?${query.toString()}`);
+  },
+  run: (id: number) => request<Run>(`/runs/${id}`),
+  createRun: (agentId: string, task: string) =>
+    request<Run>("/runs", {
+      method: "POST",
+      body: JSON.stringify({ agent_id: agentId, task }),
+    }),
+};

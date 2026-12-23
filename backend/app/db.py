@@ -1,0 +1,98 @@
+"""طبقة قاعدة البيانات المحلية (SQLite)."""
+from __future__ import annotations
+
+import sqlite3
+from contextlib import contextmanager
+from typing import Iterator
+
+from .config import get_settings
+
+
+def _connect() -> sqlite3.Connection:
+    settings = get_settings()
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(settings.db_path, timeout=15, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    return conn
+
+
+@contextmanager
+def get_db() -> Iterator[sqlite3.Connection]:
+    """اتصال بقاعدة البيانات مع تأكيد العمليات عند النجاح وإغلاق الاتصال دائماً."""
+    conn = _connect()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agents (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    instructions TEXT NOT NULL,
+    provider TEXT NOT NULL DEFAULT 'demo',
+    model TEXT NOT NULL DEFAULT 'demo-agent',
+    tools TEXT NOT NULL DEFAULT '[]',
+    max_steps INTEGER NOT NULL DEFAULT 6,
+    memory_enabled INTEGER NOT NULL DEFAULT 1,
+    memory_window INTEGER NOT NULL DEFAULT 3,
+    color TEXT NOT NULL DEFAULT 'teal',
+    icon TEXT NOT NULL DEFAULT 'sparkles',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id TEXT NOT NULL,
+    agent_name TEXT NOT NULL,
+    agent_snapshot TEXT NOT NULL,
+    task TEXT NOT NULL,
+    status TEXT NOT NULL,
+    final_output TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    steps TEXT NOT NULL DEFAULT '[]',
+    llm_calls INTEGER NOT NULL DEFAULT 0,
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    provider TEXT NOT NULL DEFAULT 'demo',
+    model TEXT NOT NULL DEFAULT 'demo-agent',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_runs_agent_created ON runs(agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
+"""
+
+
+def init_db() -> None:
+    with get_db() as conn:
+        conn.executescript(SCHEMA)
+
+
+def get_meta(conn: sqlite3.Connection, key: str) -> str | None:
+    row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+    return row["value"] if row else None
+
+
+def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
+    conn.execute(
+        "INSERT INTO meta(key, value) VALUES(?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, value),
+    )
