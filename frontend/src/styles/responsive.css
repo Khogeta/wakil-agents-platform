@@ -106,6 +106,10 @@
     margin-bottom: 0;
     flex-shrink: 0;
   }
+
+  .skill-steps {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 860px) {
@@ -278,6 +282,14 @@
     grid-template-columns: 1fr;
   }
 
+  .skills-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .skill-card {
+    padding: 16px;
+  }
+
   .roadmap-grid {
     grid-template-columns: 1fr;
   }
@@ -409,6 +421,19 @@
   .form-step {
     width: 23px;
     height: 23px;
+  }
+
+  .skill-card {
+    padding: 15px;
+  }
+
+  .skill-card-head {
+    flex-wrap: wrap;
+  }
+
+  .skill-option {
+    gap: 9px;
+    padding: 10px;
   }
 
   .template-row {

@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw } from "lucide-react";
-import type { Agent, Provider, RouteName, RouteState, Run, Stats, ToolInfo } from "./types";
+import type {
+  Agent,
+  Provider,
+  RouteName,
+  RouteState,
+  Run,
+  SkillCatalog,
+  Stats,
+  ToolInfo,
+} from "./types";
 import { api, ApiError } from "./lib/api";
 import { BrandMark } from "./components/BrandMark";
 import { Sidebar } from "./components/Sidebar";
 import { CHAT_STORAGE_KEY, ChatPage } from "./pages/ChatPage";
 import { AgentsPage } from "./pages/AgentsPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
 
 type ToastTone = "success" | "error" | "info";
@@ -17,8 +27,9 @@ interface ToastState {
   tone: ToastTone;
 }
 
-const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools"];
+const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools", "skills"];
 const SELECTED_AGENT_KEY = "wakil:selected-agent";
+const EMPTY_SKILL_CATALOG: SkillCatalog = { items: [], errors: [], count: 0, loaded_at: "" };
 
 function parseRoute(): RouteState {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -42,6 +53,7 @@ function App() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [tools, setTools] = useState<ToolInfo[]>([]);
+  const [skillCatalog, setSkillCatalog] = useState<SkillCatalog>(EMPTY_SKILL_CATALOG);
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentRuns, setRecentRuns] = useState<Run[]>([]);
 
@@ -85,16 +97,18 @@ function App() {
     setBootLoading(true);
     setBootError("");
     try {
-      const [agentsData, providersData, toolsData, statsData, runsData] = await Promise.all([
+      const [agentsData, providersData, toolsData, skillsData, statsData, runsData] = await Promise.all([
         api.agents(),
         api.providers(),
         api.tools(),
+        api.skills(),
         api.stats(),
         api.runs({ limit: 5 }),
       ]);
       setAgents(agentsData);
       setProviders(providersData);
       setTools(toolsData);
+      setSkillCatalog(skillsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
     } catch (error) {
@@ -114,12 +128,14 @@ function App() {
 
   const refreshCore = useCallback(async () => {
     try {
-      const [agentsData, statsData, runsData] = await Promise.all([
+      const [agentsData, skillsData, statsData, runsData] = await Promise.all([
         api.agents(),
+        api.skills(),
         api.stats(),
         api.runs({ limit: 5 }),
       ]);
       setAgents(agentsData);
+      setSkillCatalog(skillsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
     } catch (error) {
@@ -127,6 +143,13 @@ function App() {
       notify(message, "error");
     }
   }, [notify]);
+
+  const reloadSkillCatalog = useCallback(async (): Promise<SkillCatalog> => {
+    const catalog = await api.reloadSkills();
+    setSkillCatalog(catalog);
+    await refreshCore();
+    return catalog;
+  }, [refreshCore]);
 
   useEffect(() => {
     if (agents.length === 0) return;
@@ -221,6 +244,7 @@ function App() {
         agents={agents}
         stats={stats}
         recentRuns={recentRuns}
+        skillCount={skillCatalog.items.length}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNavigate={(name) => navigate(name)}
@@ -243,6 +267,7 @@ function App() {
             selectedAgent={selectedAgent}
             providers={providers}
             tools={tools}
+            skills={skillCatalog.items}
             onSelectAgent={selectAgent}
             onManageAgents={() => navigate("agents")}
             onOpenSidebar={() => setSidebarOpen(true)}
@@ -255,6 +280,7 @@ function App() {
             agents={agents}
             providers={providers}
             tools={tools}
+            skills={skillCatalog.items}
             onRefresh={refreshCore}
             onOpenChat={openChatWithAgent}
             notify={notify}
@@ -265,6 +291,7 @@ function App() {
             agents={agents}
             providers={providers}
             tools={tools}
+            skills={skillCatalog.items}
             stats={stats}
             runId={route.runId}
             onOpenRun={openRun}
@@ -273,7 +300,17 @@ function App() {
             onGoChat={() => navigate("chat")}
           />
         )}
-        {route.name === "tools" && <ToolsPage tools={tools} />}
+        {route.name === "skills" && (
+          <SkillsPage
+            agents={agents}
+            skills={skillCatalog}
+            tools={tools}
+            onReloadSkills={reloadSkillCatalog}
+            onManageAgents={() => navigate("agents")}
+            notify={notify}
+          />
+        )}
+        {route.name === "tools" && <ToolsPage tools={tools} skillCount={skillCatalog.items.length} />}
       </main>
 
       {toast && (

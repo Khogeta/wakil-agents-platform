@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS agents (
     provider TEXT NOT NULL DEFAULT 'demo',
     model TEXT NOT NULL DEFAULT 'demo-agent',
     tools TEXT NOT NULL DEFAULT '[]',
+    skills TEXT NOT NULL DEFAULT '[]',
     max_steps INTEGER NOT NULL DEFAULT 6,
     memory_enabled INTEGER NOT NULL DEFAULT 1,
     memory_window INTEGER NOT NULL DEFAULT 3,
@@ -83,6 +84,10 @@ CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 def init_db() -> None:
     with get_db() as conn:
         conn.executescript(SCHEMA)
+        # ترقية قواعد بيانات المرحلة الأولى: إضافة عمود المهارات إن لم يكن موجوداً.
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(agents)").fetchall()}
+        if "skills" not in columns:
+            conn.execute("ALTER TABLE agents ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'")
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

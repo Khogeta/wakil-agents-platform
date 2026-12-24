@@ -5,9 +5,10 @@ import logging
 
 from .config import get_settings
 from .db import get_db, get_meta, set_meta
-from .repositories import create_agent, list_agents
-from .schemas import AgentCreate
+from .repositories import create_agent, list_agents, update_agent
+from .schemas import AgentCreate, AgentUpdate
 from .services import execute_and_record
+from .skills import SkillValidationError, validate_skill_mounts
 
 logger = logging.getLogger("wakil.seed")
 
@@ -26,6 +27,7 @@ SAMPLE_AGENTS: list[AgentCreate] = [
         provider="demo",
         model="demo-agent",
         tools=["file_reader"],
+        skills=["research_citation", "executive_summary"],
         max_steps=4,
         memory_enabled=True,
         memory_window=3,
@@ -46,6 +48,7 @@ SAMPLE_AGENTS: list[AgentCreate] = [
         provider="demo",
         model="demo-agent",
         tools=["database_lookup", "calculator"],
+        skills=["data_storytelling", "calculation_check"],
         max_steps=6,
         memory_enabled=True,
         memory_window=3,
@@ -66,6 +69,7 @@ SAMPLE_AGENTS: list[AgentCreate] = [
         provider="demo",
         model="demo-agent",
         tools=["database_lookup", "file_reader"],
+        skills=["executive_summary", "research_citation", "data_storytelling"],
         max_steps=6,
         memory_enabled=True,
         memory_window=2,
@@ -73,6 +77,11 @@ SAMPLE_AGENTS: list[AgentCreate] = [
         icon="file-text",
     ),
 ]
+
+# المهارات التي تُركَّب على الوكلاء النموذجيين عند ترقية قاعدة بيانات من المرحلة الأولى.
+SAMPLE_SKILLS: dict[str, list[str]] = {
+    agent.name: list(agent.skills) for agent in SAMPLE_AGENTS
+}
 
 DEMO_RUNS: list[tuple[str, str]] = [
     ("محلّل الأبحاث", "لخّص سياسة الإجازات السنوية، وما الحد الأقصى لأيام الإجازة التي يمكن ترحيلها إلى السنة التالية؟"),
@@ -82,16 +91,41 @@ DEMO_RUNS: list[tuple[str, str]] = [
 ]
 
 
+def _attach_seed_skills() -> None:
+    """يركّب مهارات البذرة على الوكلاء النموذجيين عند ترقية قاعدة بيانات قديمة."""
+    settings = get_settings()
+    if not settings.seed_demo:
+        return
+    with get_db() as conn:
+        if get_meta(conn, "skill_mounts_seeded"):
+            return
+    agents = {agent.name: agent for agent in list_agents()}
+    for agent_name, skill_ids in SAMPLE_SKILLS.items():
+        agent = agents.get(agent_name)
+        if agent is None or agent.skills:
+            continue
+        try:
+            mounted = validate_skill_mounts(skill_ids, agent.tools)
+        except SkillValidationError:
+            logger.warning("Skipped seeding skills for %s due to validation failure", agent_name)
+            continue
+        if mounted:
+            update_agent(agent.id, AgentUpdate(skills=[skill.id for skill in mounted]))
+    with get_db() as conn:
+        set_meta(conn, "skill_mounts_seeded", "1")
+
+
 def seed_agents() -> None:
     settings = get_settings()
     with get_db() as conn:
-        if get_meta(conn, "agents_seeded"):
-            return
-    if settings.seed_demo and not list_agents():
-        for payload in SAMPLE_AGENTS:
-            create_agent(payload)
-    with get_db() as conn:
-        set_meta(conn, "agents_seeded", "1")
+        seeded = bool(get_meta(conn, "agents_seeded"))
+    if not seeded:
+        if settings.seed_demo and not list_agents():
+            for payload in SAMPLE_AGENTS:
+                create_agent(payload)
+        with get_db() as conn:
+            set_meta(conn, "agents_seeded", "1")
+    _attach_seed_skills()
 
 
 async def seed_demo_runs() -> None:

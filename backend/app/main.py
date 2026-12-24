@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .api import agents, catalog, runs
+from .api import agents, catalog, runs, skills
 from .business_data import ensure_business_db
 from .config import get_settings
 from .db import init_db
@@ -52,6 +52,7 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(runs.router)
     app.include_router(catalog.router)
+    app.include_router(skills.router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

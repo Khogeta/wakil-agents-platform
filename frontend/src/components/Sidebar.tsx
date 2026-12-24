@@ -5,6 +5,7 @@ import {
   Layers3,
   MessageSquareText,
   Plus,
+  Puzzle,
   Wrench,
   X,
 } from "lucide-react";
@@ -17,6 +18,7 @@ interface SidebarProps {
   agents: Agent[];
   stats: Stats | null;
   recentRuns: Run[];
+  skillCount: number;
   open: boolean;
   onClose: () => void;
   onNavigate: (name: RouteName) => void;
@@ -27,6 +29,7 @@ interface SidebarProps {
 const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: string }[] = [
   { name: "chat", label: "المحادثة", icon: MessageSquareText, hint: "شغّل الوكلاء وتحدّث معهم" },
   { name: "agents", label: "الوكلاء", icon: Bot, hint: "أنشئ الوكلاء وعدّل إعداداتهم" },
+  { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
   { name: "history", label: "سجل التنفيذ", icon: History, hint: "تتبّع الأثر والأداء والتكلفة" },
   { name: "tools", label: "الأدوات", icon: Wrench, hint: "استعرض سجل الأدوات وصلاحياتها" },
 ];
@@ -36,6 +39,7 @@ export function Sidebar({
   agents,
   stats,
   recentRuns,
+  skillCount,
   open,
   onClose,
   onNavigate,
@@ -77,9 +81,11 @@ export function Sidebar({
               ? agents.length
               : item.name === "history"
                 ? stats?.runs_count ?? 0
-                : item.name === "tools"
-                  ? 3
-                  : null;
+                : item.name === "skills"
+                  ? skillCount
+                  : item.name === "tools"
+                    ? 3
+                    : null;
           return (
             <button
               key={item.name}
@@ -141,17 +147,17 @@ export function Sidebar({
               <Layers3 size={16} />
             </span>
             <div>
-              <strong>المرحلة الأولى مفعّلة</strong>
-              <small>المحرّك الأساسي والأدوات والسجل</small>
+              <strong>المرحلتان الأولى والثانية مفعّلتان</strong>
+              <small>المحرّك الأساسي والمهارات وسجل الأدوات</small>
             </div>
           </div>
           <p>
-            محرّك التنفيذ مبني على <bdi>LangGraph</bdi> (محرّك تدفّق عمل الوكلاء)، مع ثلاث أدوات
-            أصلية مهيكلة وسجل أثر كامل لكل مهمة.
+            محرّك تنفيذ مبني على <bdi>LangGraph</bdi> (محرّك تدفّق عمل الوكلاء)، وثلاث أدوات
+            أصلية، ومهارات قابلة لإعادة الاستخدام تُحمَّل من ملفات منظمة بعد فحص الصلاحيات.
           </p>
-          <div className="phase-progress" aria-label="التقدّم في مراحل المنصة: مرحلة واحدة من ست">
+          <div className="phase-progress" aria-label="التقدّم في مراحل المنصة: مرحلتان من ست">
             {[0, 1, 2, 3, 4, 5].map((step) => (
-              <span key={step} className={step === 0 ? "is-done" : ""} />
+              <span key={step} className={step <= 1 ? "is-done" : ""} />
             ))}
           </div>
         </div>

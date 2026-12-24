@@ -24,6 +24,7 @@ def _agent_from_row(row: sqlite3.Row) -> AgentOut:
         provider=row["provider"],
         model=row["model"],
         tools=json.loads(row["tools"]),
+        skills=json.loads(row["skills"]) if "skills" in row.keys() and row["skills"] else [],
         max_steps=row["max_steps"],
         memory_enabled=bool(row["memory_enabled"]),
         memory_window=row["memory_window"],
@@ -84,9 +85,9 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
         conn.execute(
             """
             INSERT INTO agents (
-                id, name, description, instructions, provider, model, tools,
+                id, name, description, instructions, provider, model, tools, skills,
                 max_steps, memory_enabled, memory_window, color, icon, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 agent_id,
@@ -96,6 +97,7 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
                 payload.provider,
                 payload.model,
                 json.dumps(payload.tools, ensure_ascii=False),
+                json.dumps(payload.skills, ensure_ascii=False),
                 payload.max_steps,
                 int(payload.memory_enabled),
                 payload.memory_window,
@@ -122,7 +124,7 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
             """
             UPDATE agents SET
                 name = ?, description = ?, instructions = ?, provider = ?, model = ?,
-                tools = ?, max_steps = ?, memory_enabled = ?, memory_window = ?,
+                tools = ?, skills = ?, max_steps = ?, memory_enabled = ?, memory_window = ?,
                 color = ?, icon = ?, updated_at = ?
             WHERE id = ?
             """,
@@ -133,6 +135,7 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
                 merged["provider"],
                 merged["model"],
                 json.dumps(merged["tools"], ensure_ascii=False),
+                json.dumps(merged.get("skills") or [], ensure_ascii=False),
                 merged["max_steps"],
                 int(merged["memory_enabled"]),
                 merged["memory_window"],
@@ -180,7 +183,7 @@ def create_run(
     snapshot = agent.model_dump(
         include={
             "id", "name", "description", "instructions", "provider", "model",
-            "tools", "max_steps", "memory_enabled", "memory_window",
+            "tools", "skills", "max_steps", "memory_enabled", "memory_window",
         }
     )
     with get_db() as conn:

@@ -15,7 +15,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type { Agent, Provider, Run, Stats, ToolInfo } from "../types";
+import type { Agent, Provider, Run, SkillInfo, Stats, ToolInfo } from "../types";
 import { api, ApiError } from "../lib/api";
 import {
   formatCost,
@@ -31,6 +31,7 @@ interface HistoryPageProps {
   agents: Agent[];
   providers: Provider[];
   tools: ToolInfo[];
+  skills: SkillInfo[];
   stats: Stats | null;
   runId: number | null;
   onOpenRun: (runId: number) => void;
@@ -45,6 +46,7 @@ export function HistoryPage({
   agents,
   providers,
   tools,
+  skills,
   stats,
   runId,
   onOpenRun,
@@ -475,6 +477,7 @@ export function HistoryPage({
                 run={detailRun}
                 providers={providers}
                 tools={tools}
+                skills={skills}
                 loading={detailLoading && !detailRun}
                 onClose={onCloseRun}
               />

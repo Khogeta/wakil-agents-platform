@@ -1,4 +1,4 @@
-export type RouteName = "chat" | "agents" | "history" | "tools";
+export type RouteName = "chat" | "agents" | "history" | "tools" | "skills";
 
 export interface RouteState {
   name: RouteName;
@@ -25,6 +25,7 @@ export interface Agent {
   provider: string;
   model: string;
   tools: string[];
+  skills: string[];
   max_steps: number;
   memory_enabled: boolean;
   memory_window: number;
@@ -42,6 +43,7 @@ export interface AgentPayload {
   provider: string;
   model: string;
   tools: string[];
+  skills: string[];
   max_steps: number;
   memory_enabled: boolean;
   memory_window: number;
@@ -70,6 +72,33 @@ export interface ToolInfo {
   example_ar: string;
   parameters: Record<string, unknown>;
   enabled: boolean;
+}
+
+export interface SkillInfo {
+  id: string;
+  name: string;
+  description: string;
+  version: string;
+  category: string;
+  color: AgentColor;
+  icon: AgentIconName;
+  instructions: string;
+  required_tools: string[];
+  examples: string[];
+  tags: string[];
+  source_file: string;
+}
+
+export interface SkillLoadError {
+  file: string;
+  message: string;
+}
+
+export interface SkillCatalog {
+  items: SkillInfo[];
+  errors: SkillLoadError[];
+  count: number;
+  loaded_at: string;
 }
 
 export interface TraceStep {

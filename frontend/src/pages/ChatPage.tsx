@@ -24,7 +24,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import type { Agent, Provider, Run, ToolInfo } from "../types";
+import type { Agent, Provider, Run, SkillInfo, ToolInfo } from "../types";
 import { api, ApiError } from "../lib/api";
 import {
   formatDateTime,
@@ -46,6 +46,7 @@ interface ChatPageProps {
   selectedAgent: Agent | null;
   providers: Provider[];
   tools: ToolInfo[];
+  skills: SkillInfo[];
   onSelectAgent: (agent: Agent) => void;
   onManageAgents: () => void;
   onOpenSidebar: () => void;
@@ -276,6 +277,7 @@ export function ChatPage({
   selectedAgent,
   providers,
   tools,
+  skills,
   onSelectAgent,
   onManageAgents,
   onOpenSidebar,
@@ -733,6 +735,7 @@ export function ChatPage({
                 run={inspectorRun}
                 providers={providers}
                 tools={tools}
+                skills={skills}
                 onClose={() => setInspectorOpen(false)}
               />
             </aside>

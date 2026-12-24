@@ -11,11 +11,12 @@ import {
   Clock,
   Hash,
   ListTree,
+  Puzzle,
   Wrench,
   X,
   XCircle,
 } from "lucide-react";
-import type { Provider, Run, ToolInfo, TraceStep } from "../types";
+import type { Provider, Run, SkillInfo, ToolInfo, TraceStep } from "../types";
 import {
   formatCost,
   formatDateTime,
@@ -52,11 +53,28 @@ function prettyMaybe(text: string): string {
   }
 }
 
-function TraceStepItem({ step, last }: { step: TraceStep; last: boolean }) {
+function TraceStepItem({
+  step,
+  last,
+  skills,
+}: {
+  step: TraceStep;
+  last: boolean;
+  skills: SkillInfo[];
+}) {
   const [expanded, setExpanded] = useState(false);
   const isTool = step.type === "tool";
   const meta = step.meta ?? {};
   const hasExpandable = isTool && (step.input !== undefined || step.output_preview);
+  const mountedSkillIds = Array.isArray(meta.skills)
+    ? meta.skills.map((value) => String(value))
+    : [];
+  const skippedSkills = Array.isArray(meta.skills_skipped)
+    ? (meta.skills_skipped as Record<string, unknown>[])
+    : [];
+  const skillName = (skillId: string) => skills.find((skill) => skill.id === skillId)?.name ?? skillId;
+  const skippedLabel = (item: Record<string, unknown>) =>
+    String(item.skill ?? item.id ?? "مهارة") + (item.reason ? `: ${String(item.reason)}` : "");
   return (
     <li className={`trace-item trace-item-${step.status} ${last ? "is-last" : ""}`}>
       <div className="trace-rail">
@@ -77,6 +95,30 @@ function TraceStepItem({ step, last }: { step: TraceStep; last: boolean }) {
             </span>
             <span>إدخال {formatNumber(Number(meta.input_tokens ?? 0))}</span>
             <span>إخراج {formatNumber(Number(meta.output_tokens ?? 0))}</span>
+          </div>
+        )}
+        {step.type === "llm" && (mountedSkillIds.length > 0 || skippedSkills.length > 0) && (
+          <div className="trace-skills-row">
+            {mountedSkillIds.length > 0 && (
+              <span className="trace-skills-list">
+                <Puzzle size={12} />
+                مهارات مركّبة:
+                {mountedSkillIds.map((skillId) => (
+                  <span key={skillId} className="trace-skill-chip">
+                    {skillName(skillId)}
+                  </span>
+                ))}
+              </span>
+            )}
+            {skippedSkills.length > 0 && (
+              <span
+                className="trace-skills-skipped"
+                title={skippedSkills.map(skippedLabel).join("\n")}
+              >
+                <AlertTriangle size={12} />
+                مهارات مستبعدة: {skippedSkills.map(skippedLabel).join("، ")}
+              </span>
+            )}
           </div>
         )}
         {hasExpandable && (
@@ -118,6 +160,7 @@ interface RunInspectorProps {
   run: Run | null;
   providers: Provider[];
   tools: ToolInfo[];
+  skills?: SkillInfo[];
   loading?: boolean;
   onClose?: () => void;
   variant?: "panel" | "drawer";
@@ -127,6 +170,7 @@ export function RunInspector({
   run,
   providers,
   tools,
+  skills = [],
   loading = false,
   onClose,
   variant = "panel",
@@ -325,6 +369,7 @@ export function RunInspector({
                     key={`${step.type}-${index}`}
                     step={step}
                     last={index === run.steps.length - 1}
+                    skills={skills}
                   />
                 ))}
               </ol>

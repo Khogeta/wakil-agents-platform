@@ -10,11 +10,12 @@ import {
   Pencil,
   Play,
   Plus,
+  Puzzle,
   RefreshCw,
   Trash2,
   Wrench,
 } from "lucide-react";
-import type { Agent, Provider, ToolInfo } from "../types";
+import type { Agent, Provider, SkillInfo, ToolInfo } from "../types";
 import { api, ApiError } from "../lib/api";
 import {
   agentColorVars,
@@ -31,6 +32,7 @@ interface AgentsPageProps {
   agents: Agent[];
   providers: Provider[];
   tools: ToolInfo[];
+  skills: SkillInfo[];
   onRefresh: () => Promise<void>;
   onOpenChat: (agent: Agent) => void;
   notify: (message: string, tone?: "success" | "error" | "info") => void;
@@ -40,6 +42,7 @@ export function AgentsPage({
   agents,
   providers,
   tools,
+  skills,
   onRefresh,
   onOpenChat,
   notify,
@@ -143,6 +146,9 @@ export function AgentsPage({
           <span className="summary-chip">
             <Wrench size={15} /> {formatNumber(tools.length)} أدوات مسجّلة
           </span>
+          <span className="summary-chip">
+            <Puzzle size={15} /> {formatNumber(skills.length)} مهارات في المكتبة
+          </span>
           <span className="summary-chip is-muted">
             <Brain size={15} /> الذاكرة القصيرة تُمرَّر تلقائياً ضمن سياق كل مهمة
           </span>
@@ -207,7 +213,7 @@ export function AgentsPage({
                       <Wrench size={14} /> الأدوات المصرّح بها
                     </span>
                     <div className="agent-chip-list">
-                      {agent.tools.length === 0 ? (
+                      {(agent.tools ?? []).length === 0 ? (
                         <span className="no-tools-chip">لا أدوات مفعّلة</span>
                       ) : (
                         agent.tools.map((name) => (
@@ -215,6 +221,31 @@ export function AgentsPage({
                             {toolTitle(tools, name)}
                           </span>
                         ))
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="agent-tools-row">
+                    <span className="agent-row-label">
+                      <Puzzle size={14} /> المهارات المركّبة
+                    </span>
+                    <div className="agent-chip-list">
+                      {(agent.skills ?? []).length === 0 ? (
+                        <span className="no-tools-chip">لا مهارات مركّبة</span>
+                      ) : (
+                        agent.skills.map((skillId) => {
+                          const skill = skills.find((item) => item.id === skillId);
+                          return (
+                            <span
+                              key={skillId}
+                              className="agent-skill-chip"
+                              title={skill?.description ?? `المهارة «${skillId}» غير موجودة حالياً في المكتبة.`}
+                            >
+                              <Puzzle size={11} />
+                              {skill?.name ?? skillId}
+                            </span>
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -288,6 +319,7 @@ export function AgentsPage({
         agent={editingAgent}
         providers={providers}
         tools={tools}
+        skills={skills}
         onClose={() => {
           setModalOpen(false);
           setEditingAgent(null);

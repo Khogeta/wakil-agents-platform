@@ -6,6 +6,8 @@ import {
   Info,
   KeyRound,
   Loader2,
+  Lock,
+  Puzzle,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -17,10 +19,11 @@ import type {
   AgentIconName,
   AgentPayload,
   Provider,
+  SkillInfo,
   ToolInfo,
 } from "../types";
 import { api, ApiError } from "../lib/api";
-import { agentColorVars } from "../lib/format";
+import { agentColorVars, toolTitle } from "../lib/format";
 import {
   AGENT_COLOR_OPTIONS,
   AGENT_ICON_OPTIONS,
@@ -33,6 +36,7 @@ interface AgentFormModalProps {
   agent: Agent | null;
   providers: Provider[];
   tools: ToolInfo[];
+  skills: SkillInfo[];
   onClose: () => void;
   onSaved: (agent: Agent, mode: "create" | "edit") => void;
 }
@@ -44,6 +48,7 @@ const EMPTY_FORM: AgentPayload = {
   provider: "demo",
   model: "demo-agent",
   tools: ["file_reader"],
+  skills: [],
   max_steps: 6,
   memory_enabled: true,
   memory_window: 3,
@@ -67,6 +72,7 @@ const TEMPLATES: {
       instructions:
         "أنت محلل أبحاث دقيق يعمل باللغة العربية.\n- اقرأ ملفات المعرفة المصرّح بها واستخرج المعلومات المرتبطة بسؤال المستخدم فقط.\n- انقل الأرقام والشروط كما وردت حرفياً دون تخمين.\n- ابدأ بخلاصة قصيرة ثم اعرض التفاصيل، واذكر اسم الملف المصدر.",
       tools: ["file_reader"],
+      skills: ["research_citation", "executive_summary"],
       max_steps: 4,
       color: "teal",
       icon: "search",
@@ -82,6 +88,7 @@ const TEMPLATES: {
       instructions:
         "أنت محلل بيانات منهجي يعمل باللغة العربية.\n- استخدم أداة قاعدة البيانات لاستخراج البيانات الفعلية، ولا تفترض أرقاماً من عندك.\n- استخدم الآلة الحاسبة للعمليات والنسب وتحقّق من النتيجة.\n- ابدأ بأهم النتائج ثم اعرض جدولاً يدعمها واذكر المصدر.",
       tools: ["database_lookup", "calculator"],
+      skills: ["data_storytelling", "calculation_check"],
       max_steps: 6,
       color: "amber",
       icon: "bar-chart",
@@ -97,6 +104,7 @@ const TEMPLATES: {
       instructions:
         "أنت معدّ تقارير تنفيذية محترف تكتب باللغة العربية.\n- ابدأ بملخص تنفيذي من ثلاث نقاط كحد أقصى.\n- اعرض النتائج الرئيسية ثم التوصيات مرتبة حسب الأولوية.\n- اربط كل رقم بالمصدر الذي حصلت عليه منه.",
       tools: ["database_lookup", "file_reader"],
+      skills: ["executive_summary", "research_citation", "data_storytelling"],
       max_steps: 6,
       color: "violet",
       icon: "file-text",
@@ -115,6 +123,7 @@ export function AgentFormModal({
   agent,
   providers,
   tools,
+  skills,
   onClose,
   onSaved,
 }: AgentFormModalProps) {
@@ -133,6 +142,7 @@ export function AgentFormModal({
         provider: agent.provider,
         model: agent.model,
         tools: [...agent.tools],
+        skills: [...(agent.skills ?? [])],
         max_steps: agent.max_steps,
         memory_enabled: agent.memory_enabled,
         memory_window: agent.memory_window,
@@ -175,7 +185,12 @@ export function AgentFormModal({
   };
 
   const applyTemplate = (data: Partial<AgentPayload>) => {
-    setForm((previous) => ({ ...previous, ...data }));
+    const next: Partial<AgentPayload> = { ...data };
+    if (next.skills) {
+      const known = new Set(skills.map((skill) => skill.id));
+      next.skills = next.skills.filter((skillId) => known.has(skillId));
+    }
+    setForm((previous) => ({ ...previous, ...next }));
     setError("");
   };
 
@@ -191,11 +206,29 @@ export function AgentFormModal({
   };
 
   const toggleTool = (name: string) => {
+    setForm((previous) => {
+      const nextTools = previous.tools.includes(name)
+        ? previous.tools.filter((tool) => tool !== name)
+        : [...previous.tools, name];
+      const allowed = new Set(nextTools);
+      // إلغاء تفعيل أداة يُزيل تلقائياً أي مهارة مركّبة تتطلبها حفاظاً على فحص الصلاحيات.
+      const nextSkills = previous.skills.filter((skillId) => {
+        const skill = skills.find((item) => item.id === skillId);
+        return !skill || skill.required_tools.every((tool) => allowed.has(tool));
+      });
+      return { ...previous, tools: nextTools, skills: nextSkills };
+    });
+    setError("");
+  };
+
+  const toggleSkill = (skill: SkillInfo) => {
+    const permitted = skill.required_tools.every((tool) => form.tools.includes(tool));
+    if (!permitted) return;
     setForm((previous) => ({
       ...previous,
-      tools: previous.tools.includes(name)
-        ? previous.tools.filter((tool) => tool !== name)
-        : [...previous.tools, name],
+      skills: previous.skills.includes(skill.id)
+        ? previous.skills.filter((item) => item !== skill.id)
+        : [...previous.skills, skill.id],
     }));
     setError("");
   };
@@ -252,7 +285,7 @@ export function AgentFormModal({
             </span>
             <div>
               <h2 id="agent-modal-title">{isEdit ? "تعديل إعدادات الوكيل" : "إنشاء وكيل جديد"}</h2>
-              <p>حدّد دوره، ونموذجه اللغوي، والأدوات المصرّح له باستخدامها.</p>
+              <p>حدّد دوره، ونموذجه اللغوي، والأدوات المصرّح له باستخدامها والمهارات المركّبة عليه.</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={saving} aria-label="إغلاق النافذة">
@@ -499,6 +532,82 @@ export function AgentFormModal({
           <section className="form-section">
             <div className="form-section-head">
               <span className="form-step">5</span>
+              <div>
+                <h3>المهارات المركّبة</h3>
+                <p>
+                  مهارات جاهزة لإعادة الاستخدام من مكتبة المهارات. لا تُركَّب مهارة إلا إذا كانت
+                  كل أدواتها المطلوبة مفعّلة أعلاه، ولا تمنح المهارة أي صلاحية إضافية.
+                </p>
+              </div>
+            </div>
+            {skills.length === 0 ? (
+              <p className="empty-note">
+                لم تُضف مهارات إلى المكتبة بعد. أضف ملفات JSON في مجلد المهارات ثم أعد التحميل من
+                صفحة «المهارات».
+              </p>
+            ) : (
+              <div className="skill-options">
+                {skills.map((skill) => {
+                  const checked = form.skills.includes(skill.id);
+                  const missing = skill.required_tools.filter((tool) => !form.tools.includes(tool));
+                  const locked = missing.length > 0;
+                  return (
+                    <button
+                      key={skill.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      aria-disabled={locked}
+                      disabled={locked}
+                      className={`skill-option ${checked ? "is-checked" : ""} ${locked ? "is-locked" : ""}`}
+                      onClick={() => toggleSkill(skill)}
+                      title={locked ? "فعّل الأدوات المطلوبة أولاً لتركيب هذه المهارة." : skill.description}
+                    >
+                      <AgentAvatar icon={skill.icon} color={skill.color} size={36} />
+                      <span className="skill-option-body">
+                        <span className="skill-option-title">
+                          {skill.name}
+                          <code dir="ltr">{skill.id}</code>
+                          <em>الإصدار {skill.version}</em>
+                        </span>
+                        <span className="skill-option-desc">{skill.description}</span>
+                        <span className={`skill-option-requires ${locked ? "is-missing" : ""}`}>
+                          {locked ? (
+                            <>
+                              <Lock size={12} /> يتطلب تفعيل:{" "}
+                              {missing.map((name) => toolTitle(tools, name)).join("، ")}
+                            </>
+                          ) : skill.required_tools.length > 0 ? (
+                            <>
+                              <Wrench size={12} /> الأدوات المطلوبة مفعّلة:{" "}
+                              {skill.required_tools.map((name) => toolTitle(tools, name)).join("، ")}
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck size={12} /> لا تتطلب أدوات إضافية
+                            </>
+                          )}
+                        </span>
+                      </span>
+                      <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
+                        {checked && <span />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {form.skills.length > 0 && (
+              <p className="skill-selection-note">
+                <Puzzle size={13} /> المهارات المركّبة على هذا الوكيل: {form.skills.length}. ستُحقن
+                منهجياتها ضمن تعليمات النظام عند التنفيذ.
+              </p>
+            )}
+          </section>
+
+          <section className="form-section">
+            <div className="form-section-head">
+              <span className="form-step">6</span>
               <div>
                 <h3>الحدود والذاكرة</h3>
                 <p>تحكّم في عدد جولات استخدام الأدوات، وفي استمرارية السياق بين المهام.</p>

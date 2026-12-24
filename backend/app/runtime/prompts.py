@@ -1,7 +1,7 @@
 """بناء تعليمات النظام العربية للوكيل."""
 from __future__ import annotations
 
-from ..schemas import AgentOut
+from ..schemas import AgentOut, SkillOut
 from ..tools import BaseTool
 
 _WORKFLOW_RULES = """قواعد العمل الإلزامية:
@@ -14,7 +14,21 @@ _WORKFLOW_RULES = """قواعد العمل الإلزامية:
 7. إذا كانت المهمة تحتاج أداة غير مفعّلة، أخبر المستخدم بذلك بوضوح واقترح تفعيلها من إعدادات الوكيل."""
 
 
-def build_system_prompt(agent: AgentOut, tools: list[BaseTool], memory_block: str = "") -> str:
+def _skills_block(skills: list[SkillOut]) -> str:
+    lines = [
+        "المهارات المركّبة (منهجيات عمل إلزامية ضمن حدود صلاحياتك؛ لا تمنحك هذه المهارات أي أدوات إضافية):"
+    ]
+    for skill in skills:
+        lines.append(f"### مهارة «{skill.name}» (الإصدار {skill.version} — {skill.category})\n{skill.instructions}")
+    return "\n\n".join(lines)
+
+
+def build_system_prompt(
+    agent: AgentOut,
+    tools: list[BaseTool],
+    memory_block: str = "",
+    skills: list[SkillOut] | None = None,
+) -> str:
     tool_lines = (
         "\n".join(f"- {tool.title_ar} ({tool.name}): {tool.description_ar}" for tool in tools)
         if tools
@@ -24,8 +38,10 @@ def build_system_prompt(agent: AgentOut, tools: list[BaseTool], memory_block: st
         f"أنت «{agent.name}»، وكيل ذكاء اصطناعي تعمل داخل منصة «وكيل». " + _WORKFLOW_RULES,
         f"وصف دورك: {agent.description or 'وكيل عام يساعد المستخدم في المهام الموكلة إليه.'}",
         f"تعليماتك المخصصة (الأولوية العليا ضمن قواعد المنصة):\n{agent.instructions}",
-        f"الأدوات المفعّلة:\n{tool_lines}",
     ]
+    if skills:
+        parts.append(_skills_block(skills))
+    parts.append(f"الأدوات المفعّلة:\n{tool_lines}")
     if memory_block:
         parts.append(memory_block)
     return "\n\n".join(parts)

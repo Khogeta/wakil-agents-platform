@@ -5,6 +5,7 @@ import type {
   Provider,
   Run,
   RunList,
+  SkillCatalog,
   Stats,
   ToolInfo,
 } from "../types";
@@ -59,6 +60,8 @@ export const api = {
   deleteAgent: (id: string) => request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
   providers: () => request<Provider[]>("/providers"),
   tools: () => request<ToolInfo[]>("/tools"),
+  skills: () => request<SkillCatalog>("/skills"),
+  reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),
   stats: () => request<Stats>("/stats"),
   runs: (params: { agentId?: string; status?: string; limit?: number } = {}) => {
     const query = new URLSearchParams();

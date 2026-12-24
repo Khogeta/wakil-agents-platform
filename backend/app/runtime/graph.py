@@ -19,6 +19,7 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from ..schemas import AgentOut, RunOut
+from ..skills import resolve_agent_skills
 from ..tools import BaseTool, ToolInputError, get_registry
 from .prompts import build_system_prompt
 from .providers import LLMError, get_adapter
@@ -156,7 +157,15 @@ async def execute_agent(
             duration_ms=elapsed,
         )
 
-    system_prompt = build_system_prompt(agent, tools, _memory_block(memory_runs or [], agent))
+    mounted_skills, skipped_skills = resolve_agent_skills(agent)
+    if skipped_skills:
+        logger.warning("Skipped skills for agent %s: %s", agent.id, skipped_skills)
+    system_prompt = build_system_prompt(
+        agent,
+        tools,
+        _memory_block(memory_runs or [], agent),
+        skills=mounted_skills,
+    )
     initial_messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": task},
@@ -219,7 +228,10 @@ async def execute_agent(
             "cost_usd": round(response.cost_usd, 8),
             "tool_rounds_limit": agent.max_steps,
             "tools_offered": offer_tools,
+            "skills": [skill.id for skill in mounted_skills],
         }
+        if skipped_skills:
+            step_meta["skills_skipped"] = skipped_skills
 
         if response.tool_calls:
             if not offer_tools:

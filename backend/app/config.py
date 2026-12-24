@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     db_path: Path = DATA_DIR / "wakil.db"
     business_db_path: Path = DATA_DIR / "business.db"
     data_files_dir: Path = FILES_DIR
+    skills_dir: Path = DATA_DIR / "skills"
 
     # الواجهة
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
@@ -69,4 +70,5 @@ def get_settings() -> Settings:
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.business_db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.data_files_dir.mkdir(parents=True, exist_ok=True)
+    settings.skills_dir.mkdir(parents=True, exist_ok=True)
     return settings

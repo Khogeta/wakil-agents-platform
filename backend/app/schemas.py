@@ -11,6 +11,45 @@ AgentIcon = Literal[
 ]
 
 
+class SkillBase(BaseModel):
+    id: str = Field(min_length=2, max_length=48, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(min_length=10, max_length=400)
+    version: str = Field(default="1.0.0", min_length=1, max_length=20)
+    category: str = Field(default="عام", min_length=1, max_length=40)
+    color: AgentColor = "teal"
+    icon: AgentIcon = "sparkles"
+    instructions: str = Field(min_length=30, max_length=4000)
+    required_tools: list[str] = Field(default_factory=list, max_length=8)
+    examples: list[str] = Field(default_factory=list, max_length=5)
+    tags: list[str] = Field(default_factory=list, max_length=8)
+
+    @field_validator("id", "name", "description", "version", "category", "instructions", mode="before")
+    @classmethod
+    def _strip(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("required_tools")
+    @classmethod
+    def _clean_tools(cls, value: list[str]) -> list[str]:
+        seen: list[str] = []
+        for item in value:
+            item = item.strip()
+            if item and item not in seen:
+                seen.append(item)
+        return seen
+
+    @field_validator("examples", "tags")
+    @classmethod
+    def _clean_text_list(cls, value: list[str]) -> list[str]:
+        seen: list[str] = []
+        for item in value:
+            item = item.strip()
+            if item and item not in seen:
+                seen.append(item)
+        return seen
+
+
 class AgentBase(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     description: str = Field(default="", max_length=240)
@@ -18,6 +57,7 @@ class AgentBase(BaseModel):
     provider: str = Field(default="demo", max_length=40)
     model: str = Field(default="demo-agent", max_length=120)
     tools: list[str] = Field(default_factory=list, max_length=12)
+    skills: list[str] = Field(default_factory=list, max_length=12)
     max_steps: int = Field(default=6, ge=1, le=12)
     memory_enabled: bool = True
     memory_window: int = Field(default=3, ge=0, le=10)
@@ -29,9 +69,9 @@ class AgentBase(BaseModel):
     def _strip(cls, value: str) -> str:
         return value.strip()
 
-    @field_validator("tools")
+    @field_validator("tools", "skills")
     @classmethod
-    def _unique_tools(cls, value: list[str]) -> list[str]:
+    def _unique_names(cls, value: list[str]) -> list[str]:
         seen: list[str] = []
         for item in value:
             item = item.strip()
@@ -51,11 +91,24 @@ class AgentUpdate(BaseModel):
     provider: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=120)
     tools: list[str] | None = Field(default=None, max_length=12)
+    skills: list[str] | None = Field(default=None, max_length=12)
     max_steps: int | None = Field(default=None, ge=1, le=12)
     memory_enabled: bool | None = None
     memory_window: int | None = Field(default=None, ge=0, le=10)
     color: AgentColor | None = None
     icon: AgentIcon | None = None
+
+    @field_validator("tools", "skills")
+    @classmethod
+    def _unique_names(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        seen: list[str] = []
+        for item in value:
+            item = item.strip()
+            if item and item not in seen:
+                seen.append(item)
+        return seen
 
 
 class AgentOut(AgentBase):
@@ -132,6 +185,22 @@ class ToolOut(BaseModel):
     example_ar: str
     parameters: dict[str, Any]
     enabled: bool = True
+
+
+class SkillOut(SkillBase):
+    source_file: str
+
+
+class SkillLoadErrorOut(BaseModel):
+    file: str
+    message: str
+
+
+class SkillCatalogOut(BaseModel):
+    items: list[SkillOut]
+    errors: list[SkillLoadErrorOut] = Field(default_factory=list)
+    count: int = 0
+    loaded_at: str
 
 
 class StatsOut(BaseModel):

@@ -23,6 +23,7 @@ import { prettyJson } from "../lib/format";
 
 interface ToolsPageProps {
   tools: ToolInfo[];
+  skillCount: number;
 }
 
 const TOOL_META: Record<
@@ -65,9 +66,9 @@ const ROADMAP = [
     number: "2",
     title: "المهارات وسجل الأدوات",
     icon: Puzzle,
-    status: "قادمة",
-    text: "حِزَم مهارات قابلة لإعادة الاستخدام تُركَّب على أكثر من وكيل، مع تحميل ديناميكي من ملفات منظمة وفحص صلاحيات قبل منح أي أداة.",
-    active: false,
+    status: "مفعّلة الآن",
+    text: "حِزَم مهارات قابلة لإعادة الاستخدام تُركَّب على أكثر من وكيل، تُحمَّل ديناميكياً من ملفات JSON منظمة في مجلد المهارات، مع فحص صلاحيات يمنع تركيب أي مهارة تتطلب أداة غير مفعّلة، وحقن منهجيتها ضمن تعليمات النظام.",
+    active: true,
   },
   {
     number: "3",
@@ -103,7 +104,7 @@ const ROADMAP = [
   },
 ];
 
-export function ToolsPage({ tools }: ToolsPageProps) {
+export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
 
   return (
@@ -121,6 +122,9 @@ export function ToolsPage({ tools }: ToolsPageProps) {
           <div className="page-actions">
             <span className="summary-chip is-static">
               <Wrench size={15} /> {tools.length} أدوات أصلية مسجّلة
+            </span>
+            <span className="summary-chip is-static">
+              <Puzzle size={15} /> {skillCount} مهارات محمّلة من الملفات
             </span>
           </div>
         </header>
@@ -235,8 +239,8 @@ export function ToolsPage({ tools }: ToolsPageProps) {
             <div>
               <h2>خارطة الطريق: من المحرّك الأساسي إلى منصة متكاملة</h2>
               <p>
-                المرحلة الأولى مفعّلة بالكامل في هذه النسخة. كل مرحلة تالية تضيف قدرة جديدة فوق
-                الأساس نفسه دون إعادة بناء المنصة.
+                المرحلتان الأولى والثانية مفعّلتان بالكامل في هذه النسخة. كل مرحلة تالية تضيف قدرة
+                جديدة فوق الأساس نفسه دون إعادة بناء المنصة.
               </p>
             </div>
           </div>

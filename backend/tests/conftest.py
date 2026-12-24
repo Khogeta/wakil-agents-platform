@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[2]
 BACKEND_FILES = ROOT / "backend" / "data" / "files"
+BACKEND_SKILLS = ROOT / "backend" / "data" / "skills"
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -33,6 +34,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("WAKIL_DB_PATH", str(tmp_path / "wakil.db"))
     monkeypatch.setenv("WAKIL_BUSINESS_DB_PATH", str(tmp_path / "business.db"))
     monkeypatch.setenv("WAKIL_DATA_FILES_DIR", str(BACKEND_FILES))
+    monkeypatch.setenv("WAKIL_SKILLS_DIR", str(BACKEND_SKILLS))
     monkeypatch.setenv("WAKIL_SEED_DEMO", "true")
     monkeypatch.setenv("WAKIL_SEED_DEMO_RUNS", "true")
     for key in _KEY_VARS:
@@ -40,10 +42,13 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setenv(key, "")
 
     from backend.app.config import get_settings
+    from backend.app.skills import reset_skill_cache
 
     get_settings.cache_clear()
+    reset_skill_cache()
     yield
     get_settings.cache_clear()
+    reset_skill_cache()
 
 
 @pytest.fixture()
