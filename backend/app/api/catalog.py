@@ -12,6 +12,7 @@ from ..runtime.provider_probe import ProviderProbeError, probe_provider
 from ..runtime.providers import (
     PROVIDERS,
     ProviderSpec,
+    normalize_local_base_url,
     provider_catalog,
     provider_catalog_item,
 )
@@ -66,12 +67,15 @@ def _validate_base_url(raw: str | None) -> str:
     if not value:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="أدخل عنوان خدمة Ollama، مثل http://localhost:11434/v1.",
+            detail=(
+                "أدخل عنوان خدمة Ollama أو LM Studio، مثل http://localhost:11434/v1 "
+                "أو http://localhost:1234/v1."
+            ),
         )
     if any(char.isspace() for char in value):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="عنوان خدمة Ollama يجب ألا يحتوي على مسافات أو أسطر جديدة.",
+            detail="عنوان خدمة Ollama أو LM Studio يجب ألا يحتوي على مسافات أو أسطر جديدة.",
         )
     parsed = urlparse(value)
     try:
@@ -79,7 +83,7 @@ def _validate_base_url(raw: str | None) -> str:
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="رقم المنفذ في عنوان خدمة Ollama غير صالح.",
+            detail="رقم المنفذ في عنوان خدمة Ollama أو LM Studio غير صالح.",
         ) from exc
     if (
         parsed.scheme not in ("http", "https")
@@ -93,11 +97,11 @@ def _validate_base_url(raw: str | None) -> str:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
-                "عنوان خدمة Ollama غير صالح. أدخل عنواناً كاملاً يبدأ بـ http:// أو https:// "
-                "مثل http://localhost:11434/v1."
+                "عنوان خدمة Ollama أو LM Studio غير صالح. أدخل عنواناً كاملاً يبدأ بـ "
+                "http:// أو https:// مثل http://localhost:11434/v1."
             ),
         )
-    return value.rstrip("/")
+    return normalize_local_base_url(value)
 
 
 def _clean_custom_models(raw_models: list[str] | None) -> list[str]:

@@ -2,6 +2,55 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit, urlunsplit
+
+
+def normalize_local_base_url(raw: str) -> str:
+    """يحوّل عناوين الخدمات المحلية الشائعة إلى عنوان أساسي متوافق مع OpenAI.
+
+    أمثلة: عنوان محادثة LM Studio الأصلي ``/api/v1/chat`` أو عنوان محادثة Ollama
+    الأصلي ``/api/chat`` أو العنوان الكامل ``/v1/chat/completions`` كلها تُختصر
+    إلى العنوان الأساسي المتوافق مع OpenAI مثل ``http://localhost:1234/v1``.
+    """
+    value = (raw or "").strip().rstrip("/")
+    if not value:
+        return value
+    parts = urlsplit(value)
+    path = parts.path.rstrip("/")
+    lowered = path.lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    is_local_lmstudio = parts.hostname in {"localhost", "127.0.0.1", "0.0.0.0", "::1"} or port == 1234
+
+    if lowered.endswith("/api/v1/chat"):
+        prefix = path[: -len("/api/v1/chat")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+    elif lowered.endswith("/api/v1/models"):
+        prefix = path[: -len("/api/v1/models")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+    elif lowered.endswith("/api/v1") and is_local_lmstudio:
+        prefix = path[: -len("/api/v1")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+    elif lowered.endswith("/chat/completions"):
+        path = path[: -len("/chat/completions")]
+    elif lowered.endswith("/models"):
+        path = path[: -len("/models")]
+    elif lowered.endswith("/api/chat"):
+        prefix = path[: -len("/api/chat")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+    elif lowered.endswith("/api/generate"):
+        prefix = path[: -len("/api/generate")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+
+    if path.lower().endswith("/api/v1") and is_local_lmstudio:
+        prefix = path[: -len("/api/v1")]
+        path = f"{prefix}/v1" if prefix else "/v1"
+
+    if path in ("", "/"):
+        path = "/v1"
+    return urlunsplit((parts.scheme, parts.netloc, path.rstrip("/"), "", ""))
 
 
 class LLMError(Exception):
@@ -116,16 +165,25 @@ PROVIDERS: dict[str, ProviderSpec] = {
     ),
     "ollama": ProviderSpec(
         id="ollama",
-        title_ar="أولاما (Ollama)",
-        description_ar="تشغيل نماذج لغوية محلياً على جهازك دون إرسال البيانات إلى السحابة.",
+        title_ar="محلي (Ollama / LM Studio)",
+        description_ar=(
+            "تشغيل نماذج لغوية محلياً على جهازك عبر Ollama أو LM Studio أو أي خادم "
+            "متوافق مع OpenAI، دون إرسال البيانات إلى السحابة."
+        ),
         models=("llama3.2", "qwen2.5:7b", "mistral"),
         requires_key=False,
         base_url="http://localhost:11434/v1",
         base_url_attr="ollama_base_url",
         supports_base_url=True,
         supports_custom_models=True,
-        key_hint_ar="أدخل عنوان خدمة Ollama المحلي وأضف أسماء النماذج المنزّلة من صفحة «المزوّدون».",
-        notes_ar="يتطلب تشغيل خادم Ollama محلياً وتنزيل النموذج المطلوب أولاً. التكلفة صفر.",
+        key_hint_ar=(
+            "أدخل عنوان الخدمة المحلية (Ollama أو LM Studio) وأضف أسماء النماذج "
+            "المتاحة من صفحة «المزوّدون»."
+        ),
+        notes_ar=(
+            "يتطلب تشغيل خادم Ollama أو LM Studio محلياً وتحميل النموذج المطلوب أولاً. "
+            "التكلفة صفر."
+        ),
     ),
 }
 
@@ -158,6 +216,8 @@ def resolve_provider(spec: ProviderSpec) -> ResolvedProvider:
         raw_url = getattr(settings, spec.base_url_attr, None)
         configured_url = raw_url.strip() if isinstance(raw_url, str) and raw_url.strip() else None
         base_url = (override.base_url if override and override.base_url else None) or configured_url or spec.base_url
+        if base_url:
+            base_url = normalize_local_base_url(base_url)
 
     custom_models: tuple[str, ...] = ()
     if spec.supports_custom_models and override and override.custom_models:

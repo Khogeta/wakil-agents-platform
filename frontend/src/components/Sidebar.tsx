@@ -34,7 +34,7 @@ const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: strin
   { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
   { name: "history", label: "سجل التنفيذ", icon: History, hint: "تتبّع الأثر والأداء والتكلفة" },
   { name: "tools", label: "الأدوات", icon: Wrench, hint: "استعرض سجل الأدوات وصلاحياتها" },
-  { name: "providers", label: "المزوّدون", icon: PlugZap, hint: "أدخل مفاتيح API واضبط نماذج Ollama المحلية" },
+  { name: "providers", label: "المزوّدون", icon: PlugZap, hint: "أدخل مفاتيح API واضبط نماذج Ollama وLM Studio المحلية" },
 ];
 
 export function Sidebar({

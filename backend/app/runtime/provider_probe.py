@@ -27,14 +27,22 @@ class ProbeResult:
 
 
 def _extract_model_ids(payload: Any) -> list[str]:
-    items = payload.get("data") if isinstance(payload, dict) else payload
+    if isinstance(payload, dict):
+        if isinstance(payload.get("data"), list):
+            items = payload["data"]
+        elif isinstance(payload.get("models"), list):
+            items = payload["models"]
+        else:
+            items = []
+    else:
+        items = payload
     if not isinstance(items, list):
         return []
     models: list[str] = []
     for item in items:
         if not isinstance(item, dict):
             continue
-        raw = item.get("id") or item.get("name") or item.get("model")
+        raw = item.get("id") or item.get("key") or item.get("name") or item.get("model")
         if isinstance(raw, str) and raw.strip() and raw.strip() not in models:
             models.append(raw.strip())
     return models
@@ -80,13 +88,20 @@ def probe_provider(provider_id: str) -> ProbeResult:
     try:
         response = httpx.get(url, headers=headers, timeout=httpx.Timeout(12.0))
     except httpx.TimeoutException as exc:
-        raise ProviderProbeError(
-            f"انتهت مهلة الاتصال بخدمة «{spec.title_ar}». تحقق من العنوان واتصال الشبكة ثم أعد المحاولة."
-        ) from exc
+        message = (
+            "انتهت مهلة الاتصال بالخدمة المحلية. تحقق من تشغيل Ollama أو LM Studio ومن صحة العنوان ثم أعد المحاولة."
+            if spec.id == "ollama"
+            else f"انتهت مهلة الاتصال بخدمة «{spec.title_ar}». تحقق من العنوان واتصال الشبكة ثم أعد المحاولة."
+        )
+        raise ProviderProbeError(message) from exc
     except httpx.HTTPError as exc:
-        raise ProviderProbeError(
-            f"تعذّر الاتصال بخدمة «{spec.title_ar}». تحقق من تشغيل الخدمة أو عنوانها واتصال الإنترنت."
-        ) from exc
+        message = (
+            "تعذّر الاتصال بالخدمة المحلية. تأكد من تشغيل Ollama أو LM Studio وأن العنوان مثل "
+            "http://localhost:11434/v1 أو http://localhost:1234/v1."
+            if spec.id == "ollama"
+            else f"تعذّر الاتصال بخدمة «{spec.title_ar}». تحقق من تشغيل الخدمة أو عنوانها واتصال الإنترنت."
+        )
+        raise ProviderProbeError(message) from exc
     elapsed_ms = int((time.perf_counter() - started) * 1000)
 
     if response.status_code in (401, 403):
@@ -98,6 +113,12 @@ def probe_provider(provider_id: str) -> ProbeResult:
             f"المزوّد «{spec.title_ar}» رفض الطلب بسبب تجاوز الحد أو نفاد الرصيد. حاول لاحقاً أو تحقق من خطتك."
         )
     if response.status_code >= 400:
+        if spec.id == "ollama":
+            raise ProviderProbeError(
+                f"أعاد الخادم المحلي رمز الخطأ {response.status_code}. تحقق من عنوان الخدمة: "
+                "لـ Ollama استخدم http://localhost:11434/v1، ولمستخدم LM Studio استخدم "
+                "http://localhost:1234/v1 (وليس /api/v1/chat)."
+            )
         raise ProviderProbeError(
             f"أعاد مزوّد «{spec.title_ar}» رمز الخطأ {response.status_code}. "
             "تحقق من عنوان الخدمة وصلاحية المفتاح."
@@ -111,9 +132,9 @@ def probe_provider(provider_id: str) -> ProbeResult:
 
     if spec.id == "ollama":
         message = (
-            f"الاتصال ناجح بخدمة Ollama المحلية. النماذج المكتشفة: {len(models)}."
+            f"الاتصال ناجح بخدمة النموذج المحلية (Ollama / LM Studio). النماذج المكتشفة: {len(models)}."
             if models
-            else "الاتصال ناجح بخدمة Ollama المحلية."
+            else "الاتصال ناجح بخدمة النموذج المحلية (Ollama / LM Studio)."
         )
         return ProbeResult(
             ok=True,

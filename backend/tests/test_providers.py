@@ -283,6 +283,84 @@ def test_ollama_probe_discovers_installed_models(client, monkeypatch):
     assert captured["headers"]["Authorization"] == "Bearer ollama"
 
 
+def test_local_base_url_normalization_for_lmstudio_and_full_endpoints():
+    from backend.app.runtime.providers import normalize_local_base_url
+
+    assert normalize_local_base_url("http://localhost:1234/api/v1/chat") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:1234/api/v1/chat/") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:1234/api/v1/models") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:1234/v1/chat/completions") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:1234/v1/models") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:1234") == "http://localhost:1234/v1"
+    assert normalize_local_base_url("http://localhost:11434/api/chat") == "http://localhost:11434/v1"
+    assert normalize_local_base_url("http://localhost:11434/v1/") == "http://localhost:11434/v1"
+    assert normalize_local_base_url("https://gateway.example.com/openai/v1") == "https://gateway.example.com/openai/v1"
+
+
+def test_lmstudio_url_is_normalized_saved_and_used_for_probe_and_runtime(client, monkeypatch):
+    saved = client.put(
+        "/api/providers/ollama",
+        json={"base_url": "http://localhost:1234/api/v1/chat", "custom_models": ["google/gemma-3-4b"]},
+    )
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["base_url"] == "http://localhost:1234/v1"
+    assert "google/gemma-3-4b" in body["models"]
+
+    captured: dict = {}
+
+    def fake_get(url, headers=None, timeout=None):
+        captured["url"] = url
+        return _FakeResponse(200, {"data": [{"id": "google/gemma-3-4b"}]})
+
+    monkeypatch.setattr(provider_probe.httpx, "get", fake_get)
+    result = client.post("/api/providers/ollama/test")
+    assert result.status_code == 200
+    data = result.json()
+    assert data["ok"] is True
+    assert data["available_models"] == ["google/gemma-3-4b"]
+    assert captured["url"] == "http://localhost:1234/v1/models"
+    assert "Ollama / LM Studio" in data["message"]
+
+    class FakeChatOpenAI:
+        def __init__(self, **kwargs) -> None:
+            captured.update(kwargs)
+
+    monkeypatch.setattr(openai_adapter, "ChatOpenAI", FakeChatOpenAI)
+    from backend.app.runtime.providers import get_adapter
+
+    get_adapter("ollama", "google/gemma-3-4b")._build_client()
+    assert captured["base_url"] == "http://localhost:1234/v1"
+    assert captured["model"] == "google/gemma-3-4b"
+    assert captured["api_key"] == "ollama"
+
+
+def test_local_probe_404_explains_base_url_and_reads_lmstudio_models(client, monkeypatch):
+    client.put(
+        "/api/providers/ollama",
+        json={"base_url": "http://localhost:1234/v1", "custom_models": []},
+    )
+    monkeypatch.setattr(
+        provider_probe.httpx,
+        "get",
+        lambda *_args, **_kwargs: _FakeResponse(404, {"error": "Unexpected endpoint or method."}),
+    )
+    bad = client.post("/api/providers/ollama/test")
+    assert bad.status_code == 400
+    detail = bad.json()["detail"]
+    assert "http://localhost:1234/v1" in detail
+    assert "/api/v1/chat" in detail
+
+    monkeypatch.setattr(
+        provider_probe.httpx,
+        "get",
+        lambda *_args, **_kwargs: _FakeResponse(200, {"models": [{"key": "google/gemma-3-4b"}]}),
+    )
+    ok = client.post("/api/providers/ollama/test")
+    assert ok.status_code == 200
+    assert ok.json()["available_models"] == ["google/gemma-3-4b"]
+
+
 def test_runtime_uses_app_saved_key_and_ollama_endpoint(client, monkeypatch):
     client.put("/api/providers/openai", json={"api_key": "sk-app-key-runtime-9999"})
     captured: dict = {}

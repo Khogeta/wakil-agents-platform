@@ -45,7 +45,7 @@ const GUIDE_STEPS = [
   {
     icon: PlugZap,
     title: "سحابي أو محلي",
-    text: "أدخل مفاتيح OpenAI وDeepSeek وGroq وOpenRouter، أو وجّه Ollama إلى عنوان جهازك وأضف النماذج المنزّلة. زر اختبار الاتصال يتحقق فوراً.",
+    text: "أدخل مفاتيح OpenAI وDeepSeek وGroq وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك وأضف النماذج المتاحة. زر اختبار الاتصال يتحقق فوراً.",
   },
 ];
 
@@ -177,7 +177,9 @@ function ProviderCard({
     } else {
       const url = baseUrl.trim();
       if (!url) {
-        setError("أدخل عنوان خدمة Ollama، مثل http://localhost:11434/v1.");
+        setError(
+          "أدخل عنوان الخدمة المحلية، مثل http://localhost:11434/v1 لـ Ollama أو http://localhost:1234/v1 لـ LM Studio.",
+        );
         return;
       }
       payload = { base_url: url, custom_models: parseModels(modelsText) };
@@ -194,7 +196,7 @@ function ProviderCard({
       notify(
         isCloud
           ? `تم حفظ مفتاح «${provider.title_ar}» وأصبح جاهزاً للاستخدام.`
-          : "تم حفظ إعدادات اتصال Ollama وأصبحت جاهزة للاستخدام.",
+          : "تم حفظ إعدادات الاتصال المحلي (Ollama / LM Studio) وأصبحت جاهزة للاستخدام.",
         "success",
       );
     } catch (err) {
@@ -245,7 +247,7 @@ function ProviderCard({
       notify(
         isCloud
           ? `أُزيل المفتاح المحفوظ لمزوّد «${provider.title_ar}».`
-          : "أُعيدت إعدادات Ollama إلى القيمة الافتراضية.",
+          : "أُعيدت إعدادات الاتصال المحلي إلى القيمة الافتراضية.",
         "success",
       );
     } catch (err) {
@@ -392,7 +394,9 @@ function ProviderCard({
         ) : (
           <>
             <div className="field">
-              <label htmlFor={`provider-url-${provider.id}`}>عنوان خدمة Ollama</label>
+              <label htmlFor={`provider-url-${provider.id}`}>
+                عنوان الخدمة المحلية (Ollama أو LM Studio)
+              </label>
               <input
                 id={`provider-url-${provider.id}`}
                 className="text-input"
@@ -409,8 +413,10 @@ function ProviderCard({
                 disabled={saving || removing}
               />
               <span className="field-hint">
-                عنوان خادم Ollama المتوافق مع OpenAI، ويُفضَّل أن ينتهي بـ{" "}
-                <code dir="ltr">/v1</code>.
+                عنوان الخادم المتوافق مع OpenAI: استخدم{" "}
+                <code dir="ltr">http://localhost:11434/v1</code> لـ Ollama أو{" "}
+                <code dir="ltr">http://localhost:1234/v1</code> لـ LM Studio. يمكنك أيضاً لصق
+                عنوان المحادثة الكامل مثل <code dir="ltr">/api/v1/chat</code> وسيُصحَّح تلقائياً.
               </span>
             </div>
             <div className="field">
@@ -433,7 +439,9 @@ function ProviderCard({
                 disabled={saving || removing}
               />
               <span className="field-hint">
-                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل. يجب تنزيل النموذج في Ollama أولاً.
+                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل، مثل{" "}
+                <code dir="ltr">google/gemma-3-4b</code> في LM Studio. يجب تنزيل النموذج أو
+                تحميله في الخدمة المحلية أولاً.
               </span>
             </div>
           </>
@@ -489,7 +497,7 @@ function ProviderCard({
           <p>
             {isCloud
               ? "سيُحذف المفتاح المحفوظ داخل التطبيق. إن وُجد مفتاح في متغيرات الخادم فسيعود العمل به، وإلا سيصبح المزوّد غير مهيأ."
-              : "ستعود إعدادات Ollama إلى القيمة الافتراضية أو متغيرات الخادم، وتُحذف النماذج المضافة."}
+              : "ستعود إعدادات الاتصال المحلي إلى القيمة الافتراضية أو متغيرات الخادم، وتُحذف النماذج المضافة."}
           </p>
           <div className="provider-confirm-actions">
             <button
@@ -577,8 +585,8 @@ export function ProvidersPage({
             <span className="page-eyebrow">اتصال النماذج اللغوية</span>
             <h1>المزوّدون</h1>
             <p>
-              اربط النماذج السحابية بمفاتيح واجهاتها البرمجية أو شغّل نماذج Ollama المحلية من
-              داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. تُحفظ الإعدادات فوراً في
+              اربط النماذج السحابية بمفاتيح واجهاتها البرمجية أو شغّل نماذج Ollama / LM Studio
+              المحلية من داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. تُحفظ الإعدادات فوراً في
               قاعدة البيانات المحلية وتظهر مباشرة في نموذج إنشاء الوكلاء.
             </p>
           </div>
