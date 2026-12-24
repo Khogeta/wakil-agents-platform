@@ -10,6 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import Response
+from starlette.types import Scope
 
 from .api import agents, catalog, runs, skills
 from .business_data import ensure_business_db
@@ -19,6 +21,21 @@ from .seed import seed_agents, seed_demo_runs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger("wakil.app")
+
+
+class FrontendStaticFiles(StaticFiles):
+    """يخدم ملفات الواجهة المبنية مع منع تخزين index.html مؤقتاً حتى تظهر التحديثات فوراً."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        content_type = response.headers.get("content-type", "")
+        if content_type.startswith("text/html"):
+            response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
+        elif path.replace("\\", "/").lstrip("/").startswith("assets/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 @asynccontextmanager
@@ -82,7 +99,7 @@ def create_app() -> FastAPI:
 
     dist = settings.frontend_dist
     if (dist / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=str(dist), html=True), name="frontend")
+        app.mount("/", FrontendStaticFiles(directory=str(dist), html=True), name="frontend")
     else:
 
         @app.get("/", include_in_schema=False)
