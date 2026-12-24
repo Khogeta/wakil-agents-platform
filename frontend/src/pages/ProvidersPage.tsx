@@ -6,6 +6,7 @@ import {
   Cloud,
   Eye,
   EyeOff,
+  Gauge,
   KeyRound,
   Loader2,
   PlugZap,
@@ -47,7 +48,24 @@ const GUIDE_STEPS = [
     title: "سحابي أو محلي",
     text: "أدخل مفاتيح OpenAI وDeepSeek وGroq وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك وأضف النماذج المتاحة. زر اختبار الاتصال يتحقق فوراً.",
   },
+  {
+    icon: Gauge,
+    title: "ترشيد استهلاك الرموز",
+    text: "يُضبط سقف إخراج تلقائي لكل نموذج في كل استدعاء (يتسع لنماذج الاستدلال)، مع تعليمات نظام مختصرة ومخرجات أدوات دون حقول مكررة لتقليل تكلفة المهمة.",
+  },
 ];
+
+function outputLimitSummary(provider: Provider): string {
+  const limits = Array.from(
+    new Set(Object.values(provider.output_limits ?? {}).filter((limit) => limit > 0)),
+  ).sort((a, b) => a - b);
+  if (limits.length === 0) return "";
+  const min = limits[0];
+  const max = limits[limits.length - 1];
+  return min === max
+    ? `${formatNumber(min)} رمز`
+    : `${formatNumber(min)}–${formatNumber(max)} رمز حسب النموذج`;
+}
 
 function providerTone(provider: Provider): AgentColor {
   if (provider.id === "ollama") return "lime";
@@ -267,6 +285,7 @@ function ProviderCard({
     setError("");
   };
 
+  const tokenLimitSummary = outputLimitSummary(provider);
   const statusLabel = provider.is_demo
     ? "جاهز دائماً"
     : provider.configured
@@ -306,6 +325,13 @@ function ProviderCard({
           ))}
         </div>
       </div>
+
+      {tokenLimitSummary && (
+        <p className="provider-token-policy">
+          <Gauge size={14} /> ترشيد الرموز مفعّل: سقف الإخراج لكل استدعاء {tokenLimitSummary}،
+          وسياق مختصر دون حقول مكررة.
+        </p>
+      )}
 
       {isCloud ? (
         <div className={`provider-key-state ${provider.configured ? "is-ready" : "is-missing"}`}>

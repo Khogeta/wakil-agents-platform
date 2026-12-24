@@ -33,8 +33,7 @@ class DatabaseArgs(BaseModel):
         min_length=8,
         max_length=2000,
         description=(
-            "استعلام قراءة واحد فقط يبدأ بـ SELECT أو WITH بصيغة لغة الاستعلامات البنيوية (SQL). "
-            + _BUSINESS_SCHEMA_AR
+            "استعلام قراءة واحد فقط يبدأ بـ SELECT أو WITH بصيغة لغة الاستعلامات البنيوية (SQL)."
         ),
     )
     limit: int = Field(default=25, ge=1, le=100, description="الحد الأقصى لعدد الصفوف المعادة (1 إلى 100).")

@@ -41,6 +41,64 @@ def test_registry_ignores_unknown_tool_names_when_resolving():
 # ------------------------------ الآلة الحاسبة ------------------------------
 
 
+def test_database_tool_schema_mentions_tables_once():
+    from backend.app.tools import get_registry
+
+    schema = get_registry().openai_schemas(["database_lookup"])[0]["function"]
+    query_description = schema["parameters"]["properties"]["query"]["description"]
+    assert "الجداول المتاحة" in schema["description"]
+    assert "الجداول المتاحة" not in query_description
+    assert "SELECT" in query_description
+
+
+def test_tool_results_are_compacted_before_model_context():
+    from backend.app.runtime.graph import _compact_tool_data
+
+    database = {
+        "columns": ["month", "revenue"],
+        "rows": [{"month": "2025-01", "revenue": 100}],
+        "row_count": 1,
+        "truncated": False,
+        "query_executed": "SELECT month, revenue FROM sales",
+        "note_ar": "نتيجة قراءة فعلية",
+    }
+    assert _compact_tool_data("database_lookup", database) == {
+        "columns": ["month", "revenue"],
+        "rows": [{"month": "2025-01", "revenue": 100}],
+        "row_count": 1,
+        "truncated": False,
+    }
+
+    file_data = {
+        "file": "hr_policy.md",
+        "title": "سياسة الموارد البشرية",
+        "content": "نص الملف",
+        "char_count": 8,
+        "returned_chars": 8,
+        "truncated": False,
+        "source_ar": "ملف المعرفة: hr_policy.md",
+        "note_ar": "قراءة فقط",
+    }
+    assert _compact_tool_data("file_reader", file_data) == {
+        "file": "hr_policy.md",
+        "title": "سياسة الموارد البشرية",
+        "content": "نص الملف",
+        "truncated": False,
+    }
+
+    calculator = {
+        "expression": "2400 * 15%",
+        "normalized_expression": "(2400 * 15/100)",
+        "result": 360,
+        "note_ar": "تم الحساب محلياً",
+    }
+    assert _compact_tool_data("calculator", calculator) == {
+        "expression": "2400 * 15%",
+        "result": 360,
+    }
+    assert _compact_tool_data("unknown", {"ok": True}) == {"ok": True}
+
+
 def test_calculator_compound_expression():
     result = run(CalculatorTool().execute({"expression": "(1250 * 0.15) + 200"}))
     assert result["result"] == 387.5

@@ -67,6 +67,7 @@ export interface Provider {
   saved_in_app: boolean;
   supports_base_url: boolean;
   supports_custom_models: boolean;
+  output_limits?: Record<string, number>;
 }
 
 export interface ProviderSettingsPayload {

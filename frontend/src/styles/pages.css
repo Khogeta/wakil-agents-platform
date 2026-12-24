@@ -874,6 +874,15 @@
   color: var(--muted);
 }
 
+.provider-note small.provider-token-line {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(12, 117, 101, 0.07);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
 /* ---------------------------- اختيار الأدوات ---------------------------- */
 
 .tool-options {
@@ -3051,5 +3060,25 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .provider-guide {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: 18px;
+}
+
+.provider-token-policy {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+
+.provider-token-policy svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--accent-strong);
 }

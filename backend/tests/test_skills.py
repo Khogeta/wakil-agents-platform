@@ -433,6 +433,60 @@ def test_mounted_skill_instructions_injected_into_system_prompt(client):
     assert "توثيق المصادر في الملخصات" not in plain_prompt
 
 
+def test_system_prompt_lists_tools_without_duplicating_descriptions(client):
+    from backend.app.repositories import get_agent as get_saved_agent
+    from backend.app.runtime.prompts import build_system_prompt
+    from backend.app.tools import get_registry
+
+    agent = agent_by_name(client, "محلّل الأبحاث")
+    saved = get_saved_agent(agent["id"])
+    assert saved is not None
+    tools = get_registry().resolve(saved.tools)
+    prompt = build_system_prompt(saved, tools, skills=[])
+    for tool in tools:
+        assert f"{tool.title_ar} ({tool.name})" in prompt
+        assert tool.description_ar not in prompt
+
+
+def test_memory_block_is_clipped_to_save_tokens():
+    from backend.app.runtime.graph import _memory_block
+    from backend.app.schemas import AgentOut, RunOut
+
+    long_text = "س" * 600
+    run = RunOut(
+        id=1,
+        agent_id="agt_memory",
+        agent_name="وكيل الذاكرة",
+        task=long_text,
+        status="completed",
+        final_output=long_text,
+        created_at="2026-01-01T00:00:00",
+    )
+    agent = AgentOut(
+        id="agt_memory",
+        name="وكيل الذاكرة",
+        description="وصف اختبار الذاكرة",
+        instructions="تعليمات اختبار الذاكرة",
+        provider="demo",
+        model="demo-agent",
+        tools=[],
+        skills=[],
+        max_steps=4,
+        memory_enabled=True,
+        memory_window=3,
+        color="teal",
+        icon="bot",
+        created_at="2026-01-01T00:00:00",
+        updated_at="2026-01-01T00:00:00",
+    )
+    block = _memory_block([run], agent)
+    assert "ذاكرة الجلسة" in block
+    assert "س" * 160 in block
+    assert "س" * 321 not in block
+    assert len(block) < 800
+    assert _memory_block([run], agent.model_copy(update={"memory_enabled": False})) == ""
+
+
 def test_run_trace_records_mounted_skill_ids(client):
     agent = agent_by_name(client, "محلّل الأبحاث")
     run = client.post(

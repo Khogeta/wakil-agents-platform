@@ -4,6 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
 
+from .token_policy import output_limits_for
+
 
 def normalize_local_base_url(raw: str) -> str:
     """يحوّل عناوين الخدمات المحلية الشائعة إلى عنوان أساسي متوافق مع OpenAI.
@@ -285,6 +287,7 @@ def _provider_entry(spec: ProviderSpec) -> dict:
         "saved_in_app": resolved.saved_in_app,
         "supports_base_url": spec.supports_base_url,
         "supports_custom_models": spec.supports_custom_models,
+        "output_limits": output_limits_for(spec.id, models),
     }
 
 

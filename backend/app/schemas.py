@@ -180,6 +180,7 @@ class ProviderOut(BaseModel):
     saved_in_app: bool = False
     supports_base_url: bool = False
     supports_custom_models: bool = False
+    output_limits: dict[str, int] = Field(default_factory=dict)
 
 
 class ProviderSettingsIn(BaseModel):

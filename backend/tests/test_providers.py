@@ -361,6 +361,160 @@ def test_local_probe_404_explains_base_url_and_reads_lmstudio_models(client, mon
     assert ok.json()["available_models"] == ["google/gemma-3-4b"]
 
 
+def test_token_policy_limits_models_and_reasoning_headroom():
+    from backend.app.runtime.token_policy import (
+        DEFAULT_OUTPUT_TOKEN_LIMIT,
+        LOCAL_OUTPUT_TOKEN_LIMIT,
+        REASONING_OUTPUT_TOKEN_LIMIT,
+        generation_limit_params,
+        is_reasoning_model,
+        output_token_limit,
+    )
+
+    assert output_token_limit("openai", "gpt-4.1-mini") == DEFAULT_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("openrouter", "openai/gpt-4.1-mini") == DEFAULT_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("deepseek", "deepseek-chat") == DEFAULT_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("deepseek", "deepseek-reasoner") == REASONING_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("ollama", "llama3.2") == LOCAL_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("demo", "demo-agent") == 0
+
+    assert is_reasoning_model("deepseek-reasoner")
+    assert is_reasoning_model("openai/o3-mini")
+    assert is_reasoning_model("deepseek/deepseek-r1")
+    assert is_reasoning_model("anthropic/claude-3.7-sonnet:thinking")
+    assert not is_reasoning_model("openai/gpt-4.1-mini")
+    assert not is_reasoning_model("llama-3.3-70b-versatile")
+
+    assert generation_limit_params("openai", "gpt-4.1-mini") == (
+        DEFAULT_OUTPUT_TOKEN_LIMIT,
+        {"max_tokens": DEFAULT_OUTPUT_TOKEN_LIMIT},
+    )
+    assert generation_limit_params("groq", "llama-3.1-8b-instant") == (
+        DEFAULT_OUTPUT_TOKEN_LIMIT,
+        {"max_tokens": DEFAULT_OUTPUT_TOKEN_LIMIT},
+    )
+    assert generation_limit_params("openrouter", "openai/gpt-4.1-mini") == (
+        DEFAULT_OUTPUT_TOKEN_LIMIT,
+        {"extra_body": {"max_tokens": DEFAULT_OUTPUT_TOKEN_LIMIT}},
+    )
+    assert generation_limit_params("deepseek", "deepseek-reasoner") == (
+        REASONING_OUTPUT_TOKEN_LIMIT,
+        {"extra_body": {"max_tokens": REASONING_OUTPUT_TOKEN_LIMIT}},
+    )
+    assert generation_limit_params("ollama", "llama3.2") == (
+        LOCAL_OUTPUT_TOKEN_LIMIT,
+        {"extra_body": {"max_tokens": LOCAL_OUTPUT_TOKEN_LIMIT}},
+    )
+    assert generation_limit_params("demo", "demo-agent") == (0, {})
+
+
+def test_provider_catalog_exposes_output_limits_per_model(client):
+    providers = {item["id"]: item for item in client.get("/api/providers").json()}
+    assert providers["openai"]["output_limits"] == {
+        "gpt-4.1-mini": 1200,
+        "gpt-4.1": 1200,
+        "gpt-4o-mini": 1200,
+        "gpt-4o": 1200,
+    }
+    assert providers["deepseek"]["output_limits"]["deepseek-reasoner"] == 4096
+    assert providers["deepseek"]["output_limits"]["deepseek-chat"] == 1200
+    assert "openai/gpt-4.1-mini" in providers["openrouter"]["output_limits"]
+    assert providers["ollama"]["output_limits"]["llama3.2"] == 1024
+    assert providers["demo"]["output_limits"] == {"demo-agent": 0}
+
+    client.put(
+        "/api/providers/ollama",
+        json={"base_url": "http://localhost:1234/v1", "custom_models": ["google/gemma-3-4b"]},
+    )
+    updated = _provider(client, "ollama")
+    assert updated["output_limits"]["google/gemma-3-4b"] == 1024
+
+
+def test_adapter_applies_provider_output_caps(client, monkeypatch):
+    captured: list[dict] = []
+
+    class FakeChatOpenAI:
+        def __init__(self, **kwargs) -> None:
+            captured.append(kwargs)
+
+    monkeypatch.setattr(openai_adapter, "ChatOpenAI", FakeChatOpenAI)
+    from backend.app.runtime.providers import get_adapter
+
+    for provider_id in ("openai", "deepseek", "groq", "openrouter"):
+        client.put(f"/api/providers/{provider_id}", json={"api_key": "sk-test-token-cap-1234"})
+
+    get_adapter("openai", "gpt-4.1-mini")._build_client()
+    assert captured[-1]["max_tokens"] == 1200
+    assert "extra_body" not in captured[-1]
+
+    get_adapter("groq", "llama-3.1-8b-instant")._build_client()
+    assert captured[-1]["max_tokens"] == 1200
+    assert "extra_body" not in captured[-1]
+
+    get_adapter("deepseek", "deepseek-chat")._build_client()
+    assert captured[-1]["extra_body"] == {"max_tokens": 1200}
+    assert "max_tokens" not in captured[-1]
+
+    get_adapter("deepseek", "deepseek-reasoner")._build_client()
+    assert captured[-1]["extra_body"] == {"max_tokens": 4096}
+
+    get_adapter("openrouter", "openai/gpt-4.1-mini")._build_client()
+    assert captured[-1]["extra_body"] == {"max_tokens": 1200}
+    assert "max_tokens" not in captured[-1]
+
+    get_adapter("ollama", "llama3.2")._build_client()
+    assert captured[-1]["extra_body"] == {"max_tokens": 1024}
+
+
+def test_cloud_run_trace_records_output_token_cap(client, monkeypatch):
+    from backend.app.runtime import graph
+    from backend.app.runtime.providers import LLMResponse
+
+    client.put("/api/providers/openai", json={"api_key": "sk-test-trace-cap-1234"})
+
+    class FakeAdapter:
+        async def complete(self, messages, tools):
+            return LLMResponse(
+                content="إجابة تجريبية قصيرة.",
+                input_tokens=12,
+                output_tokens=6,
+                model_used="gpt-4.1-mini",
+            )
+
+    monkeypatch.setattr(graph, "get_adapter", lambda provider, model: FakeAdapter())
+    agent = client.post(
+        "/api/agents",
+        json=_agent_payload(
+            name="وكيل اختبار السقف",
+            provider="openai",
+            model="gpt-4.1-mini",
+            tools=[],
+        ),
+    ).json()
+    run = client.post(
+        "/api/runs",
+        json={"agent_id": agent["id"], "task": "أجب باختصار عن أهمية تنظيم البيانات."},
+    ).json()
+    assert run["status"] == "completed"
+    llm_step = next(step for step in run["steps"] if step["type"] == "llm")
+    assert llm_step["meta"]["max_output_tokens"] == 1200
+    assert run["input_tokens"] == 12
+    assert run["output_tokens"] == 6
+
+
+def test_credit_error_mentions_automatic_output_cap():
+    error = openai_adapter._friendly_error(
+        RuntimeError(
+            "Error code: 402 - This request requires more credits, or fewer max_tokens. "
+            "You requested up to 1200 tokens, but can only afford 500."
+        ),
+        "أوبن روتر (OpenRouter)",
+    )
+    assert "لا يغطي هذا الطلب" in error.message
+    assert "رصيد" in error.message
+    assert "أوبن روتر" in error.message
+
+
 def test_runtime_uses_app_saved_key_and_ollama_endpoint(client, monkeypatch):
     client.put("/api/providers/openai", json={"api_key": "sk-app-key-runtime-9999"})
     captured: dict = {}

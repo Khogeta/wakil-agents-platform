@@ -23,7 +23,7 @@ import type {
   ToolInfo,
 } from "../types";
 import { api, ApiError } from "../lib/api";
-import { agentColorVars, toolTitle } from "../lib/format";
+import { agentColorVars, formatNumber, toolTitle } from "../lib/format";
 import {
   AGENT_COLOR_OPTIONS,
   AGENT_ICON_OPTIONS,
@@ -179,6 +179,7 @@ export function AgentFormModal({
   if (!open) return null;
 
   const selectedProvider = providers.find((provider) => provider.id === form.provider);
+  const selectedOutputLimit = selectedProvider?.output_limits?.[form.model] ?? 0;
   const palette = agentColorVars(form.color);
 
   const set = <K extends keyof AgentPayload>(key: K, value: AgentPayload[K]) => {
@@ -483,6 +484,12 @@ export function AgentFormModal({
                           : `العنوان الفعّال: ${selectedProvider.base_url}. يمكنك تغييره وإضافة نماذج من صفحة «المزوّدون».`
                         : selectedProvider.key_hint_ar}
                   </small>
+                  {selectedOutputLimit > 0 && (
+                    <small className="provider-token-line">
+                      ترشيد الرموز: يُقيَّد ناتج كل استدعاء لهذا النموذج تلقائياً بـ{" "}
+                      {formatNumber(selectedOutputLimit)} رمزاً كحد أقصى.
+                    </small>
+                  )}
                   {onManageProviders && !selectedProvider.is_demo && (
                     <button
                       type="button"
@@ -690,7 +697,8 @@ export function AgentFormModal({
                 />
                 <p className="field-hint">
                   عدد المهام السابقة التي تُلخَّص وتُمرَّر إلى النموذج. القيم الأكبر تعطي استمرارية
-                  أكثر لكنها تستهلك رموزًا إضافية. الذاكرة الكاملة مع الاسترجاع تأتي في المرحلة الرابعة.
+                  أكثر لكنها تستهلك رموزًا إضافية، وتُختصر الملخصات تلقائيًا. الذاكرة الكاملة مع
+                  الاسترجاع تأتي في المرحلة الرابعة.
                 </p>
               </div>
             )}

@@ -23,6 +23,7 @@ from ..skills import resolve_agent_skills
 from ..tools import BaseTool, ToolInputError, get_registry
 from .prompts import build_system_prompt
 from .providers import LLMError, get_adapter
+from .token_policy import output_token_limit
 
 logger = logging.getLogger("wakil.runtime")
 
@@ -96,15 +97,31 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
 
 
+# الحقول التي يحتاجها النموذج فعلاً من كل أداة؛ تُحذف الحقول الوصفية المكررة
+# (مثل نص الاستعلام أو الملاحظات الثابتة) من الرسائل المرسلة لتوفير الرموز.
+_TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
+    "calculator": ("expression", "result"),
+    "database_lookup": ("columns", "rows", "row_count", "truncated"),
+    "file_reader": ("file", "title", "content", "truncated"),
+}
+
+
+def _compact_tool_data(tool_name: str, data: dict[str, Any]) -> dict[str, Any]:
+    fields = _TOOL_MODEL_FIELDS.get(tool_name)
+    if not fields:
+        return data
+    return {key: data[key] for key in fields if key in data}
+
+
 def _memory_block(memory_runs: list[RunOut], agent: AgentOut) -> str:
     if not agent.memory_enabled or not memory_runs:
         return ""
     lines = [
-        "ذاكرة المحادثة (ملخص مهام سابقة نُفِّذت لهذا الوكيل؛ استخدمها للاستمرارية فقط عند ارتباطها بالمهمة الحالية، ولا تعتبرها معلومات جديدة من المستخدم):"
+        "ذاكرة الجلسة (ملخصات مهام سابقة لهذا الوكيل؛ استخدمها للاستمرارية فقط عند ارتباطها بالمهمة الحالية، ولا تعتبرها معلومات جديدة من المستخدم):"
     ]
     for index, run in enumerate(memory_runs, start=1):
-        lines.append(f"[مهمة سابقة {index}] {_clip(run.task, 260)}")
-        lines.append(f"[الخلاصة {index}] {_clip(run.final_output, 520)}")
+        lines.append(f"[سابقة {index}] {_clip(run.task, 160)}")
+        lines.append(f"[خلاصة {index}] {_clip(run.final_output, 320)}")
     return "\n".join(lines)
 
 
@@ -136,6 +153,7 @@ async def execute_agent(
     tools: list[BaseTool] = registry.resolve(agent.tools)
     tool_map: dict[str, BaseTool] = {tool.name: tool for tool in tools}
     tool_schemas = registry.openai_schemas(agent.tools)
+    output_limit = output_token_limit(agent.provider, agent.model)
 
     try:
         adapter = get_adapter(agent.provider, agent.model)
@@ -232,6 +250,8 @@ async def execute_agent(
         }
         if skipped_skills:
             step_meta["skills_skipped"] = skipped_skills
+        if output_limit > 0:
+            step_meta["max_output_tokens"] = output_limit
 
         if response.tool_calls:
             if not offer_tools:
@@ -340,7 +360,7 @@ async def execute_agent(
             else:
                 try:
                     data = await tool.execute(arguments)
-                    envelope = {"ok": True, "data": data}
+                    envelope = {"ok": True, "data": _compact_tool_data(name, data)}
                     detail = _tool_outcome_detail(tool, data)
                 except ToolInputError as exc:
                     envelope = {"ok": False, "error": exc.message}

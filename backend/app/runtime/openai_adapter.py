@@ -9,6 +9,7 @@ from langchain_openai import ChatOpenAI
 
 from .pricing import estimate_cost_usd
 from .providers import LLMError, LLMResponse, ProviderSpec, ToolCall, resolve_provider
+from .token_policy import generation_limit_params
 
 
 def _content_to_text(content: Any) -> str:
@@ -66,6 +67,11 @@ def _friendly_error(exc: Exception, provider_title: str) -> LLMError:
     lowered = text.lower()
     if any(key in lowered for key in ("401", "invalid_api_key", "incorrect api key", "unauthorized", "authentication")):
         return LLMError(f"رفض مزوّد «{provider_title}» المفتاح. تحقق من صحة مفتاح الواجهة البرمجية (API Key).")
+    if any(key in lowered for key in ("402", "requires more credits", "can only afford", "insufficient credits")):
+        return LLMError(
+            f"رصيد «{provider_title}» لا يغطي هذا الطلب رغم تقييد رموز الإخراج تلقائياً. "
+            "قلّل حجم المهمة أو استخدم نموذجاً أرخص أو راجع رصيد الحساب."
+        )
     if any(key in lowered for key in ("429", "rate limit", "rate_limit", "quota", "insufficient")):
         return LLMError(f"المزوّد «{provider_title}» رفض الطلب بسبب تجاوز الحد أو نفاد الرصيد. حاول لاحقاً أو تحقق من خطتك.")
     if any(key in lowered for key in ("timeout", "timed out")):
@@ -101,12 +107,14 @@ class OpenAICompatibleAdapter:
         if self.spec.id == "ollama":
             api_key = api_key or "ollama"
         base_url = resolved.base_url or self.spec.base_url
+        _, limit_params = generation_limit_params(self.spec.id, self.model)
         kwargs: dict[str, Any] = {
             "model": self.model,
             "api_key": api_key,
             "temperature": 0.2,
             "timeout": 60,
             "max_retries": 1,
+            **limit_params,
         }
         if base_url:
             kwargs["base_url"] = base_url
