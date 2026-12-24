@@ -173,6 +173,28 @@ class ProviderOut(BaseModel):
     is_demo: bool = False
     models: list[str]
     key_hint_ar: str = ""
+    key_source: Literal["app", "env"] | None = None
+    key_masked: str = ""
+    base_url: str = ""
+    custom_models: list[str] = Field(default_factory=list)
+    saved_in_app: bool = False
+    supports_base_url: bool = False
+    supports_custom_models: bool = False
+
+
+class ProviderSettingsIn(BaseModel):
+    """إعدادات اتصال المزوّد التي يدخلها المستخدم من داخل التطبيق."""
+
+    api_key: str | None = Field(default=None, max_length=512)
+    base_url: str | None = Field(default=None, max_length=500)
+    custom_models: list[str] | None = Field(default=None, max_length=12)
+
+
+class ProviderTestOut(BaseModel):
+    ok: bool
+    message: str
+    latency_ms: int = 0
+    available_models: list[str] = Field(default_factory=list)
 
 
 class ToolOut(BaseModel):

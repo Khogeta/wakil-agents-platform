@@ -7,9 +7,8 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
-from ..config import get_settings
 from .pricing import estimate_cost_usd
-from .providers import LLMError, LLMResponse, ProviderSpec, ToolCall
+from .providers import LLMError, LLMResponse, ProviderSpec, ToolCall, resolve_provider
 
 
 def _content_to_text(content: Any) -> str:
@@ -92,17 +91,16 @@ class OpenAICompatibleAdapter:
     def _build_client(self) -> ChatOpenAI:
         if self._client is not None:
             return self._client
-        settings = get_settings()
-        api_key = getattr(settings, self.spec.api_key_attr, None) if self.spec.api_key_attr else None
+        resolved = resolve_provider(self.spec)
+        api_key = resolved.api_key
         if self.spec.requires_key and not api_key:
             raise LLMError(
-                f"مزوّد «{self.spec.title_ar}» غير مهيأ. {self.spec.key_hint_ar or 'أضف مفتاح الواجهة البرمجية إلى ملف البيئة.'}"
+                f"مزوّد «{self.spec.title_ar}» غير مهيأ. "
+                f"{self.spec.key_hint_ar or 'أضف مفتاح الواجهة البرمجية من صفحة «المزوّدون».'}"
             )
         if self.spec.id == "ollama":
-            api_key = "ollama"
-        base_url = self.spec.base_url
-        if self.spec.base_url_attr:
-            base_url = getattr(settings, self.spec.base_url_attr, base_url)
+            api_key = api_key or "ollama"
+        base_url = resolved.base_url or self.spec.base_url
         kwargs: dict[str, Any] = {
             "model": self.model,
             "api_key": api_key,

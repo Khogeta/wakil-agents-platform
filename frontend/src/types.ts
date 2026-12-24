@@ -1,4 +1,4 @@
-export type RouteName = "chat" | "agents" | "history" | "tools" | "skills";
+export type RouteName = "chat" | "agents" | "history" | "tools" | "skills" | "providers";
 
 export interface RouteState {
   name: RouteName;
@@ -60,6 +60,26 @@ export interface Provider {
   is_demo: boolean;
   models: string[];
   key_hint_ar: string;
+  key_source: "app" | "env" | null;
+  key_masked: string;
+  base_url: string;
+  custom_models: string[];
+  saved_in_app: boolean;
+  supports_base_url: boolean;
+  supports_custom_models: boolean;
+}
+
+export interface ProviderSettingsPayload {
+  api_key?: string;
+  base_url?: string;
+  custom_models?: string[];
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  message: string;
+  latency_ms: number;
+  available_models: string[];
 }
 
 export interface ToolInfo {

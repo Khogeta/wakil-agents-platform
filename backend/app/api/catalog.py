@@ -1,14 +1,34 @@
-"""نقاط النهاية العامة: المزوّدون، الأدوات، الإحصاءات، الصحة."""
+"""نقاط النهاية العامة: المزوّدون وإعدادات اتصالهم، الأدوات، الإحصاءات، الصحة."""
 from __future__ import annotations
 
-from fastapi import APIRouter
+import re
+from urllib.parse import urlparse
 
+from fastapi import APIRouter, HTTPException, status
+
+from ..provider_store import delete_provider_override, upsert_provider_override
 from ..repositories import get_stats
-from ..runtime.providers import provider_catalog
-from ..schemas import HealthOut, ProviderOut, StatsOut, ToolOut
+from ..runtime.provider_probe import ProviderProbeError, probe_provider
+from ..runtime.providers import (
+    PROVIDERS,
+    ProviderSpec,
+    provider_catalog,
+    provider_catalog_item,
+)
+from ..schemas import (
+    HealthOut,
+    ProviderOut,
+    ProviderSettingsIn,
+    ProviderTestOut,
+    StatsOut,
+    ToolOut,
+)
 from ..tools import get_registry
 
 router = APIRouter(prefix="/api", tags=["عام"])
+
+_MODEL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
+_MAX_CUSTOM_MODELS = 12
 
 
 @router.get("/health", response_model=HealthOut, summary="فحص جاهزية الخدمة")
@@ -19,6 +39,175 @@ def api_health() -> HealthOut:
 @router.get("/providers", response_model=list[ProviderOut], summary="مزوّدو النماذج اللغوية")
 def api_providers() -> list[ProviderOut]:
     return [ProviderOut(**item) for item in provider_catalog()]
+
+
+def _require_provider(provider_id: str) -> ProviderSpec:
+    spec = PROVIDERS.get(provider_id)
+    if spec is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="مزوّد النموذج المطلوب غير موجود.",
+        )
+    return spec
+
+
+def _provider_response(provider_id: str) -> ProviderOut:
+    item = provider_catalog_item(provider_id)
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="مزوّد النموذج المطلوب غير موجود.",
+        )
+    return ProviderOut(**item)
+
+
+def _validate_base_url(raw: str | None) -> str:
+    value = (raw or "").strip()
+    if not value:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="أدخل عنوان خدمة Ollama، مثل http://localhost:11434/v1.",
+        )
+    if any(char.isspace() for char in value):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="عنوان خدمة Ollama يجب ألا يحتوي على مسافات أو أسطر جديدة.",
+        )
+    parsed = urlparse(value)
+    try:
+        parsed_port = parsed.port
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="رقم المنفذ في عنوان خدمة Ollama غير صالح.",
+        ) from exc
+    if (
+        parsed.scheme not in ("http", "https")
+        or not parsed.hostname
+        or parsed_port == 0
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=(
+                "عنوان خدمة Ollama غير صالح. أدخل عنواناً كاملاً يبدأ بـ http:// أو https:// "
+                "مثل http://localhost:11434/v1."
+            ),
+        )
+    return value.rstrip("/")
+
+
+def _clean_custom_models(raw_models: list[str] | None) -> list[str]:
+    result: list[str] = []
+    for raw in raw_models or []:
+        value = raw.strip()
+        if not value:
+            continue
+        if not _MODEL_NAME_PATTERN.fullmatch(value):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"اسم النموذج «{value}» غير صالح. استخدم أحرفاً لاتينية وأرقاماً ورموز "
+                    "النقطة والنقطتين والشرطة المائلة والشرطة فقط دون مسافات."
+                ),
+            )
+        if value not in result:
+            result.append(value)
+    if len(result) > _MAX_CUSTOM_MODELS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"يمكن إضافة {_MAX_CUSTOM_MODELS} نموذجاً مخصصاً كحد أقصى لكل مزوّد.",
+        )
+    return result
+
+
+@router.put(
+    "/providers/{provider_id}",
+    response_model=ProviderOut,
+    summary="حفظ إعدادات اتصال مزوّد من داخل التطبيق",
+)
+def api_save_provider(provider_id: str, payload: ProviderSettingsIn) -> ProviderOut:
+    spec = _require_provider(provider_id)
+    if spec.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="المحاكي التجريبي المحلي جاهز دائماً ولا يحتاج إلى إعدادات اتصال.",
+        )
+
+    if spec.requires_key:
+        raw_key = (payload.api_key or "").strip()
+        if not raw_key:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"أدخل مفتاح الواجهة البرمجية (API Key) الخاص بمزوّد «{spec.title_ar}».",
+            )
+        if any(char.isspace() for char in raw_key):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="مفتاح الواجهة البرمجية يجب ألا يحتوي على مسافات أو أسطر جديدة.",
+            )
+        if len(raw_key) < 8:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="مفتاح الواجهة البرمجية قصير جداً. تأكد من نسخه كاملاً.",
+            )
+        upsert_provider_override(provider_id, api_key=raw_key, base_url=None, custom_models=[])
+    else:
+        base_url = _validate_base_url(payload.base_url)
+        custom_models = _clean_custom_models(payload.custom_models)
+        upsert_provider_override(
+            provider_id,
+            api_key=None,
+            base_url=base_url,
+            custom_models=custom_models,
+        )
+
+    return _provider_response(provider_id)
+
+
+@router.delete(
+    "/providers/{provider_id}",
+    response_model=ProviderOut,
+    summary="حذف إعدادات المزوّد المحفوظة في التطبيق",
+)
+def api_delete_provider(provider_id: str) -> ProviderOut:
+    spec = _require_provider(provider_id)
+    if spec.is_demo:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="المحاكي التجريبي المحلي جاهز دائماً ولا يحتاج إلى إعدادات اتصال.",
+        )
+    if not delete_provider_override(provider_id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="لا توجد إعدادات محفوظة داخل التطبيق لهذا المزوّد.",
+        )
+    return _provider_response(provider_id)
+
+
+@router.post(
+    "/providers/{provider_id}/test",
+    response_model=ProviderTestOut,
+    summary="اختبار الاتصال بمزوّد النموذج",
+)
+def api_test_provider(provider_id: str) -> ProviderTestOut:
+    _require_provider(provider_id)
+    try:
+        result = probe_provider(provider_id)
+    except ProviderProbeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=exc.message,
+        ) from exc
+    return ProviderTestOut(
+        ok=result.ok,
+        message=result.message,
+        latency_ms=result.latency_ms,
+        available_models=result.available_models,
+    )
 
 
 @router.get("/tools", response_model=list[ToolOut], summary="سجل الأدوات المتاحة")

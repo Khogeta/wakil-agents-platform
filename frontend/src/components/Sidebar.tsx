@@ -5,6 +5,7 @@ import {
   Layers3,
   MessageSquareText,
   Plus,
+  PlugZap,
   Puzzle,
   Wrench,
   X,
@@ -19,6 +20,7 @@ interface SidebarProps {
   stats: Stats | null;
   recentRuns: Run[];
   skillCount: number;
+  providerReadyCount: number;
   open: boolean;
   onClose: () => void;
   onNavigate: (name: RouteName) => void;
@@ -32,6 +34,7 @@ const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: strin
   { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
   { name: "history", label: "سجل التنفيذ", icon: History, hint: "تتبّع الأثر والأداء والتكلفة" },
   { name: "tools", label: "الأدوات", icon: Wrench, hint: "استعرض سجل الأدوات وصلاحياتها" },
+  { name: "providers", label: "المزوّدون", icon: PlugZap, hint: "أدخل مفاتيح API واضبط نماذج Ollama المحلية" },
 ];
 
 export function Sidebar({
@@ -40,6 +43,7 @@ export function Sidebar({
   stats,
   recentRuns,
   skillCount,
+  providerReadyCount,
   open,
   onClose,
   onNavigate,
@@ -85,7 +89,9 @@ export function Sidebar({
                   ? skillCount
                   : item.name === "tools"
                     ? 3
-                    : null;
+                    : item.name === "providers"
+                      ? providerReadyCount
+                      : null;
           return (
             <button
               key={item.name}

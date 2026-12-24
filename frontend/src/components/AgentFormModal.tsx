@@ -39,6 +39,7 @@ interface AgentFormModalProps {
   skills: SkillInfo[];
   onClose: () => void;
   onSaved: (agent: Agent, mode: "create" | "edit") => void;
+  onManageProviders?: () => void;
 }
 
 const EMPTY_FORM: AgentPayload = {
@@ -126,6 +127,7 @@ export function AgentFormModal({
   skills,
   onClose,
   onSaved,
+  onManageProviders,
 }: AgentFormModalProps) {
   const [form, setForm] = useState<AgentPayload>(EMPTY_FORM);
   const [error, setError] = useState("");
@@ -471,10 +473,31 @@ export function AgentFormModal({
                 <div>
                   <p>{selectedProvider.description_ar}</p>
                   <small>
-                    {selectedProvider.configured
+                    {selectedProvider.is_demo
                       ? selectedProvider.key_hint_ar || "هذا المزوّد جاهز للاستخدام."
-                      : selectedProvider.key_hint_ar}
+                      : selectedProvider.configured
+                        ? selectedProvider.requires_key
+                          ? selectedProvider.key_source === "app"
+                            ? `المفتاح محفوظ داخل التطبيق (${selectedProvider.key_masked || "مخصص"}). يمكنك استبداله من صفحة «المزوّدون».`
+                            : `المفتاح مُفعَّل من متغيرات الخادم الاختيارية (${selectedProvider.key_masked || "مخفي"}). يمكنك إدخال مفتاحك الخاص من صفحة «المزوّدون».`
+                          : `العنوان الفعّال: ${selectedProvider.base_url}. يمكنك تغييره وإضافة نماذج من صفحة «المزوّدون».`
+                        : selectedProvider.key_hint_ar}
                   </small>
+                  {onManageProviders && !selectedProvider.is_demo && (
+                    <button
+                      type="button"
+                      className="provider-note-link"
+                      onClick={() => {
+                        onClose();
+                        onManageProviders();
+                      }}
+                    >
+                      <KeyRound size={13} />
+                      {selectedProvider.configured
+                        ? "إدارة إعدادات المزوّد"
+                        : "أدخل المفتاح من صفحة المزوّدين"}
+                    </button>
+                  )}
                 </div>
               </div>
             )}

@@ -16,6 +16,7 @@ import { Sidebar } from "./components/Sidebar";
 import { CHAT_STORAGE_KEY, ChatPage } from "./pages/ChatPage";
 import { AgentsPage } from "./pages/AgentsPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { ProvidersPage } from "./pages/ProvidersPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
 
@@ -27,7 +28,7 @@ interface ToastState {
   tone: ToastTone;
 }
 
-const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools", "skills"];
+const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools", "skills", "providers"];
 const SELECTED_AGENT_KEY = "wakil:selected-agent";
 const EMPTY_SKILL_CATALOG: SkillCatalog = { items: [], errors: [], count: 0, loaded_at: "" };
 
@@ -208,6 +209,12 @@ function App() {
     [navigate, selectAgent],
   );
 
+  const handleProviderUpdated = useCallback((updated: Provider) => {
+    setProviders((previous) =>
+      previous.map((provider) => (provider.id === updated.id ? updated : provider)),
+    );
+  }, []);
+
   if (bootLoading) {
     return (
       <div className="boot-screen" dir="rtl">
@@ -245,6 +252,7 @@ function App() {
         stats={stats}
         recentRuns={recentRuns}
         skillCount={skillCatalog.items.length}
+        providerReadyCount={providers.filter((provider) => provider.configured && !provider.is_demo).length}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNavigate={(name) => navigate(name)}
@@ -283,6 +291,7 @@ function App() {
             skills={skillCatalog.items}
             onRefresh={refreshCore}
             onOpenChat={openChatWithAgent}
+            onManageProviders={() => navigate("providers")}
             notify={notify}
           />
         )}
@@ -311,6 +320,14 @@ function App() {
           />
         )}
         {route.name === "tools" && <ToolsPage tools={tools} skillCount={skillCatalog.items.length} />}
+        {route.name === "providers" && (
+          <ProvidersPage
+            providers={providers}
+            onProviderUpdated={handleProviderUpdated}
+            onManageAgents={() => navigate("agents")}
+            notify={notify}
+          />
+        )}
       </main>
 
       {toast && (

@@ -35,6 +35,7 @@ interface AgentsPageProps {
   skills: SkillInfo[];
   onRefresh: () => Promise<void>;
   onOpenChat: (agent: Agent) => void;
+  onManageProviders: () => void;
   notify: (message: string, tone?: "success" | "error" | "info") => void;
 }
 
@@ -45,6 +46,7 @@ export function AgentsPage({
   skills,
   onRefresh,
   onOpenChat,
+  onManageProviders,
   notify,
 }: AgentsPageProps) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -325,6 +327,7 @@ export function AgentsPage({
           setEditingAgent(null);
         }}
         onSaved={(agent, mode) => void handleSaved(agent, mode)}
+        onManageProviders={onManageProviders}
       />
 
       {deleteTarget && (

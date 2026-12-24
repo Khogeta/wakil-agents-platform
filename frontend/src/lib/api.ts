@@ -3,6 +3,8 @@ import type {
   AgentPayload,
   Health,
   Provider,
+  ProviderSettingsPayload,
+  ProviderTestResult,
   Run,
   RunList,
   SkillCatalog,
@@ -59,6 +61,12 @@ export const api = {
     request<Agent>(`/agents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteAgent: (id: string) => request<{ message: string }>(`/agents/${id}`, { method: "DELETE" }),
   providers: () => request<Provider[]>("/providers"),
+  saveProvider: (id: string, payload: ProviderSettingsPayload) =>
+    request<Provider>(`/providers/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  deleteProvider: (id: string) =>
+    request<Provider>(`/providers/${id}`, { method: "DELETE" }),
+  testProvider: (id: string) =>
+    request<ProviderTestResult>(`/providers/${id}/test`, { method: "POST" }),
   tools: () => request<ToolInfo[]>("/tools"),
   skills: () => request<SkillCatalog>("/skills"),
   reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),

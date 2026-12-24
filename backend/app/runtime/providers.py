@@ -40,8 +40,21 @@ class ProviderSpec:
     api_key_attr: str | None = None
     base_url: str | None = None
     base_url_attr: str | None = None
+    supports_base_url: bool = False
+    supports_custom_models: bool = False
     key_hint_ar: str = ""
     notes_ar: str = ""
+
+
+@dataclass(frozen=True)
+class ResolvedProvider:
+    """القيم الفعلية لاتصال المزوّد بعد دمج إعدادات التطبيق مع متغيرات البيئة."""
+
+    api_key: str | None = None
+    base_url: str | None = None
+    key_source: str | None = None
+    custom_models: tuple[str, ...] = ()
+    saved_in_app: bool = False
 
 
 PROVIDERS: dict[str, ProviderSpec] = {
@@ -64,7 +77,8 @@ PROVIDERS: dict[str, ProviderSpec] = {
         models=("gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"),
         requires_key=True,
         api_key_attr="openai_api_key",
-        key_hint_ar="أضف المتغير OPENAI_API_KEY في ملف ‎.env ثم أعد تشغيل الخادم.",
+        base_url="https://api.openai.com/v1",
+        key_hint_ar="أدخل مفتاح OpenAI من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: OPENAI_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
     ),
     "deepseek": ProviderSpec(
@@ -75,7 +89,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         requires_key=True,
         api_key_attr="deepseek_api_key",
         base_url="https://api.deepseek.com/v1",
-        key_hint_ar="أضف المتغير DEEPSEEK_API_KEY في ملف ‎.env ثم أعد تشغيل الخادم.",
+        key_hint_ar="أدخل مفتاح DeepSeek من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: DEEPSEEK_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
     ),
     "groq": ProviderSpec(
@@ -86,7 +100,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         requires_key=True,
         api_key_attr="groq_api_key",
         base_url="https://api.groq.com/openai/v1",
-        key_hint_ar="أضف المتغير GROQ_API_KEY في ملف ‎.env ثم أعد تشغيل الخادم.",
+        key_hint_ar="أدخل مفتاح Groq من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: GROQ_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
     ),
     "openrouter": ProviderSpec(
@@ -97,7 +111,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         requires_key=True,
         api_key_attr="openrouter_api_key",
         base_url="https://openrouter.ai/api/v1",
-        key_hint_ar="أضف المتغير OPENROUTER_API_KEY في ملف ‎.env ثم أعد تشغيل الخادم.",
+        key_hint_ar="أدخل مفتاح OpenRouter من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: OPENROUTER_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key). الأسعار تقديرية وقد تختلف حسب النموذج.",
     ),
     "ollama": ProviderSpec(
@@ -106,39 +120,123 @@ PROVIDERS: dict[str, ProviderSpec] = {
         description_ar="تشغيل نماذج لغوية محلياً على جهازك دون إرسال البيانات إلى السحابة.",
         models=("llama3.2", "qwen2.5:7b", "mistral"),
         requires_key=False,
+        base_url="http://localhost:11434/v1",
         base_url_attr="ollama_base_url",
+        supports_base_url=True,
+        supports_custom_models=True,
+        key_hint_ar="أدخل عنوان خدمة Ollama المحلي وأضف أسماء النماذج المنزّلة من صفحة «المزوّدون».",
         notes_ar="يتطلب تشغيل خادم Ollama محلياً وتنزيل النموذج المطلوب أولاً. التكلفة صفر.",
     ),
 }
 
 
-def _is_configured(spec: ProviderSpec, settings) -> bool:
+def resolve_provider(spec: ProviderSpec) -> ResolvedProvider:
+    """يدمج الإعدادات المحفوظة داخل التطبيق مع متغيرات البيئة الاختيارية.
+
+    الأولوية دائماً لما يدخله المستخدم من داخل التطبيق، وتبقى متغيرات البيئة
+    مجرد خيار احتياطي لمن يشغّل الخادم بعيداً عن الواجهة.
+    """
+    from ..config import get_settings
+    from ..provider_store import get_provider_override
+
     if spec.is_demo:
-        return True
-    if spec.requires_key:
-        if not spec.api_key_attr:
-            return False
-        return bool(getattr(settings, spec.api_key_attr, None))
-    return True
+        return ResolvedProvider()
+
+    settings = get_settings()
+    override = get_provider_override(spec.id)
+
+    env_key: str | None = None
+    if spec.api_key_attr:
+        raw_env = getattr(settings, spec.api_key_attr, None)
+        env_key = raw_env.strip() if isinstance(raw_env, str) and raw_env.strip() else None
+    app_key = override.api_key.strip() if override and override.api_key and override.api_key.strip() else None
+    api_key = app_key or env_key
+    key_source = "app" if app_key else ("env" if env_key else None)
+
+    base_url = spec.base_url
+    if spec.supports_base_url and spec.base_url_attr:
+        raw_url = getattr(settings, spec.base_url_attr, None)
+        configured_url = raw_url.strip() if isinstance(raw_url, str) and raw_url.strip() else None
+        base_url = (override.base_url if override and override.base_url else None) or configured_url or spec.base_url
+
+    custom_models: tuple[str, ...] = ()
+    if spec.supports_custom_models and override and override.custom_models:
+        custom_models = override.custom_models
+
+    saved_in_app = bool(
+        override
+        and (
+            (spec.requires_key and override.api_key)
+            or (spec.supports_base_url and override.base_url)
+            or (spec.supports_custom_models and override.custom_models)
+        )
+    )
+    return ResolvedProvider(
+        api_key=api_key,
+        base_url=base_url,
+        key_source=key_source,
+        custom_models=custom_models,
+        saved_in_app=saved_in_app,
+    )
+
+
+def available_models(spec: ProviderSpec) -> list[str]:
+    """قائمة النماذج المتاحة للمزوّد مع النماذج المخصصة المضافة من التطبيق."""
+    models = list(spec.models)
+    if spec.supports_custom_models:
+        resolved = resolve_provider(spec)
+        for model in resolved.custom_models:
+            if model not in models:
+                models.append(model)
+    return models
+
+
+def _mask_key(api_key: str | None) -> str:
+    if not api_key:
+        return ""
+    if len(api_key) <= 4:
+        return "•" * 8
+    return f"{'•' * 8}{api_key[-4:]}"
+
+
+def _provider_entry(spec: ProviderSpec) -> dict:
+    resolved = resolve_provider(spec)
+    if spec.is_demo or not spec.requires_key:
+        configured = True
+    else:
+        configured = bool(resolved.api_key)
+    models = list(spec.models)
+    for model in resolved.custom_models:
+        if model not in models:
+            models.append(model)
+    return {
+        "id": spec.id,
+        "title_ar": spec.title_ar,
+        "description_ar": spec.description_ar,
+        "configured": configured,
+        "requires_key": spec.requires_key,
+        "is_demo": spec.is_demo,
+        "models": models,
+        "key_hint_ar": spec.key_hint_ar or spec.notes_ar,
+        "key_source": resolved.key_source,
+        "key_masked": _mask_key(resolved.api_key) if spec.requires_key else "",
+        "base_url": resolved.base_url or "",
+        "custom_models": list(resolved.custom_models),
+        "saved_in_app": resolved.saved_in_app,
+        "supports_base_url": spec.supports_base_url,
+        "supports_custom_models": spec.supports_custom_models,
+    }
 
 
 def provider_catalog() -> list[dict]:
-    from ..config import get_settings
+    return [_provider_entry(spec) for spec in PROVIDERS.values()]
 
-    settings = get_settings()
-    return [
-        {
-            "id": spec.id,
-            "title_ar": spec.title_ar,
-            "description_ar": spec.description_ar,
-            "configured": _is_configured(spec, settings),
-            "requires_key": spec.requires_key,
-            "is_demo": spec.is_demo,
-            "models": list(spec.models),
-            "key_hint_ar": spec.key_hint_ar or spec.notes_ar,
-        }
-        for spec in PROVIDERS.values()
-    ]
+
+def provider_catalog_item(provider_id: str) -> dict | None:
+    spec = PROVIDERS.get(provider_id)
+    if spec is None:
+        return None
+    return _provider_entry(spec)
 
 
 def get_provider(provider_id: str) -> ProviderSpec:
@@ -153,10 +251,11 @@ def get_adapter(provider_id: str, model: str):
     from .openai_adapter import OpenAICompatibleAdapter
 
     spec = get_provider(provider_id)
-    if model not in spec.models:
+    models = available_models(spec)
+    if model not in models:
         raise LLMError(
             f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». "
-            f"النماذج المتاحة: {', '.join(spec.models)}."
+            f"النماذج المتاحة: {', '.join(models)}."
         )
     if spec.is_demo:
         return DemoAdapter()

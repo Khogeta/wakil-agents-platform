@@ -1,0 +1,639 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import {
+  AlertTriangle,
+  Bot,
+  CheckCircle2,
+  Cloud,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  PlugZap,
+  Save,
+  Server,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import type {
+  AgentColor,
+  Provider,
+  ProviderSettingsPayload,
+  ProviderTestResult,
+} from "../types";
+import { api, ApiError } from "../lib/api";
+import { agentColorVars, formatNumber } from "../lib/format";
+
+interface ProvidersPageProps {
+  providers: Provider[];
+  onProviderUpdated: (provider: Provider) => void;
+  onManageAgents: () => void;
+  notify: (message: string, tone?: "success" | "error" | "info") => void;
+}
+
+const GUIDE_STEPS = [
+  {
+    icon: ShieldCheck,
+    title: "المفاتيح تبقى محلية",
+    text: "كل مفتاح تدخله يُحفظ في قاعدة بيانات SQLite المحلية، ولا يُعاد كاملاً إلى المتصفح؛ تظهر آخر أربعة أحرف فقط للتحقق.",
+  },
+  {
+    icon: KeyRound,
+    title: "أولوية لما تدخله هنا",
+    text: "إعدادات التطبيق تتقدّم على متغيرات البيئة الاختيارية. عند حذف مفتاح محفوظ يعود المزوّد إلى مفتاح الخادم إن وُجد أو يصبح غير مهيأ.",
+  },
+  {
+    icon: PlugZap,
+    title: "سحابي أو محلي",
+    text: "أدخل مفاتيح OpenAI وDeepSeek وGroq وOpenRouter، أو وجّه Ollama إلى عنوان جهازك وأضف النماذج المنزّلة. زر اختبار الاتصال يتحقق فوراً.",
+  },
+];
+
+function providerTone(provider: Provider): AgentColor {
+  if (provider.id === "ollama") return "lime";
+  if (provider.id === "openai") return "sky";
+  if (provider.id === "deepseek") return "violet";
+  if (provider.id === "groq") return "amber";
+  return "teal";
+}
+
+function parseModels(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  raw
+    .split(/[\n,،]+/)
+    .map((item) => item.trim())
+    .forEach((item) => {
+      if (item && !seen.has(item)) {
+        seen.add(item);
+        result.push(item);
+      }
+    });
+  return result;
+}
+
+function providerIcon(provider: Provider) {
+  if (provider.is_demo) return Sparkles;
+  if (provider.id === "ollama") return Server;
+  return Cloud;
+}
+
+function ProviderCard({
+  provider,
+  onProviderUpdated,
+  notify,
+}: {
+  provider: Provider;
+  onProviderUpdated: (provider: Provider) => void;
+  notify: ProvidersPageProps["notify"];
+}) {
+  const isCloud = provider.requires_key;
+  const isLocal = provider.id === "ollama";
+  const isInteractive = !provider.is_demo;
+
+  const [keyInput, setKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [baseUrl, setBaseUrl] = useState(provider.base_url);
+  const [modelsText, setModelsText] = useState(provider.custom_models.join("\n"));
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [error, setError] = useState("");
+  const [testResult, setTestResult] = useState<ProviderTestResult | null>(null);
+
+  const savedModelsKey = provider.custom_models.join("\n");
+  useEffect(() => {
+    setBaseUrl(provider.base_url);
+    setModelsText(savedModelsKey);
+  }, [provider.id, provider.base_url, savedModelsKey]);
+
+  useEffect(() => {
+    if (!provider.saved_in_app) setConfirmRemove(false);
+  }, [provider.saved_in_app]);
+
+  const Icon = providerIcon(provider);
+  const tone = agentColorVars(providerTone(provider));
+  const style = {
+    "--provider-color": tone.color,
+    "--provider-soft": tone.soft,
+  } as CSSProperties;
+
+  if (!isInteractive) {
+    return (
+      <article className="provider-card is-wide is-demo" style={style}>
+        <div className="provider-card-head">
+          <span className="provider-card-icon">
+            <Icon size={21} />
+          </span>
+          <div className="provider-card-title">
+            <h2>{provider.title_ar}</h2>
+            <p>{provider.description_ar}</p>
+          </div>
+          <span className="ready-pill is-ready">
+            <i /> جاهز دائماً
+          </span>
+        </div>
+        <div className="provider-models">
+          <span className="provider-field-label">النماذج المتاحة</span>
+          <div className="provider-model-chips">
+            {provider.models.map((model) => (
+              <code key={model} dir="ltr">
+                {model}
+              </code>
+            ))}
+          </div>
+        </div>
+        <p className="provider-demo-note">
+          <ShieldCheck size={14} /> يعمل دون أي مفتاح أو اتصال خارجي — مثالي لتجربة المنصة
+          واستدعاء الأدوات فعلياً قبل ربط مزوّد حقيقي.
+        </p>
+      </article>
+    );
+  }
+
+  const dirtyOllama =
+    isLocal &&
+    (baseUrl.trim().replace(/\/+$/, "") !== provider.base_url ||
+      parseModels(modelsText).join(",") !== provider.custom_models.join(","));
+  const hasUnsavedKey = isCloud && keyInput.trim().length > 0;
+  const hasUnsaved = hasUnsavedKey || dirtyOllama;
+
+  const save = async () => {
+    setError("");
+    setTestResult(null);
+    let payload: ProviderSettingsPayload;
+    if (isCloud) {
+      const key = keyInput.trim();
+      if (!key) {
+        setError(
+          provider.configured
+            ? "أدخل المفتاح الجديد أولاً لاستبدال المفتاح الحالي."
+            : "أدخل مفتاح الواجهة البرمجية أولاً.",
+        );
+        return;
+      }
+      payload = { api_key: key };
+    } else {
+      const url = baseUrl.trim();
+      if (!url) {
+        setError("أدخل عنوان خدمة Ollama، مثل http://localhost:11434/v1.");
+        return;
+      }
+      payload = { base_url: url, custom_models: parseModels(modelsText) };
+    }
+
+    setSaving(true);
+    setConfirmRemove(false);
+    try {
+      const updated = await api.saveProvider(provider.id, payload);
+      onProviderUpdated(updated);
+      setKeyInput("");
+      setShowKey(false);
+      setError("");
+      notify(
+        isCloud
+          ? `تم حفظ مفتاح «${provider.title_ar}» وأصبح جاهزاً للاستخدام.`
+          : "تم حفظ إعدادات اتصال Ollama وأصبحت جاهزة للاستخدام.",
+        "success",
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "تعذّر حفظ الإعدادات. حاول مرة أخرى.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const test = async () => {
+    setError("");
+    if (hasUnsaved) {
+      setError("احفظ الإعدادات أو المفتاح الجديد أولاً ثم أعد اختبار الاتصال.");
+      return;
+    }
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const result = await api.testProvider(provider.id);
+      setTestResult(result);
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        message:
+          err instanceof ApiError
+            ? err.message
+            : "تعذّر اختبار الاتصال بالمزوّد. حاول مرة أخرى.",
+        latency_ms: 0,
+        available_models: [],
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const remove = async () => {
+    setRemoving(true);
+    setError("");
+    setTestResult(null);
+    try {
+      const updated = await api.deleteProvider(provider.id);
+      onProviderUpdated(updated);
+      setConfirmRemove(false);
+      setKeyInput("");
+      setShowKey(false);
+      notify(
+        isCloud
+          ? `أُزيل المفتاح المحفوظ لمزوّد «${provider.title_ar}».`
+          : "أُعيدت إعدادات Ollama إلى القيمة الافتراضية.",
+        "success",
+      );
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "تعذّر حذف الإعدادات المحفوظة. حاول مرة أخرى.",
+      );
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  const addDiscovered = () => {
+    const discovered = testResult?.available_models ?? [];
+    if (discovered.length === 0) return;
+    const merged = Array.from(new Set([...parseModels(modelsText), ...discovered]));
+    setModelsText(merged.join("\n"));
+    setError("");
+  };
+
+  const statusLabel = provider.is_demo
+    ? "جاهز دائماً"
+    : provider.configured
+      ? isCloud
+        ? "متصل"
+        : "جاهز"
+      : "يحتاج مفتاحاً";
+  const statusClass = provider.configured ? "is-ready" : "is-warn";
+
+  return (
+    <article
+      className={`provider-card ${provider.configured ? "is-ready" : "is-missing"} ${
+        isLocal ? "is-wide" : ""
+      }`}
+      style={style}
+    >
+      <div className="provider-card-head">
+        <span className="provider-card-icon">
+          <Icon size={21} />
+        </span>
+        <div className="provider-card-title">
+          <h2>{provider.title_ar}</h2>
+          <p>{provider.description_ar}</p>
+        </div>
+        <span className={`ready-pill ${statusClass}`}>
+          <i /> {statusLabel}
+        </span>
+      </div>
+
+      <div className="provider-models">
+        <span className="provider-field-label">النماذج المتاحة</span>
+        <div className="provider-model-chips">
+          {provider.models.map((model) => (
+            <code key={model} dir="ltr">
+              {model}
+            </code>
+          ))}
+        </div>
+      </div>
+
+      {isCloud ? (
+        <div className={`provider-key-state ${provider.configured ? "is-ready" : "is-missing"}`}>
+          {provider.configured ? <ShieldCheck size={16} /> : <KeyRound size={16} />}
+          <div>
+            {provider.configured ? (
+              provider.key_source === "app" ? (
+                <p>
+                  المفتاح محفوظ داخل التطبيق:{" "}
+                  <code dir="ltr">{provider.key_masked || "مخصص"}</code>
+                </p>
+              ) : (
+                <p>
+                  المفتاح مُفعَّل من متغيرات الخادم الاختيارية:{" "}
+                  <code dir="ltr">{provider.key_masked || "مخفي"}</code>
+                </p>
+              )
+            ) : (
+              <p>لا يوجد مفتاح بعد. الصق مفتاح المزوّد أدناه ثم احفظه لتفعيله.</p>
+            )}
+            <small>
+              {provider.configured
+                ? provider.key_source === "app"
+                  ? "يمكنك إدخال مفتاح جديد لاستبدال المحفوظ في أي وقت."
+                  : "أدخل مفتاحاً خاصاً بك أدناه ليصبح هو المستخدم بدلاً من مفتاح الخادم."
+                : "يُحفظ المفتاح محلياً ولا يظهر كاملاً مرة أخرى بعد الحفظ."}
+            </small>
+          </div>
+        </div>
+      ) : (
+        <div className="provider-key-state is-ready">
+          <Server size={16} />
+          <div>
+            <p>
+              العنوان الفعّال: <code dir="ltr">{provider.base_url}</code>
+            </p>
+            <small>
+              {provider.saved_in_app
+                ? "إعدادات مخصصة محفوظة داخل التطبيق. يمكنك تعديل العنوان أو النماذج ثم الحفظ."
+                : "القيمة الافتراضية أو قيمة متغيرات الخادم. عدّل العنوان أو أضف النماذج المنزّلة لديك."}
+            </small>
+          </div>
+        </div>
+      )}
+
+      <div className={isLocal ? "provider-form-grid" : "provider-form-stack"}>
+        {isCloud ? (
+          <div className="field">
+            <label htmlFor={`provider-key-${provider.id}`}>
+              مفتاح الواجهة البرمجية (API Key)
+            </label>
+            <div className="secret-input">
+              <input
+                id={`provider-key-${provider.id}`}
+                className="text-input"
+                type={showKey ? "text" : "password"}
+                dir="ltr"
+                value={keyInput}
+                onChange={(event) => {
+                  setKeyInput(event.target.value);
+                  setError("");
+                  setTestResult(null);
+                }}
+                placeholder={
+                  provider.configured ? "أدخل مفتاحاً جديداً للاستبدال" : "ألصق المفتاح هنا"
+                }
+                autoComplete="off"
+                spellCheck={false}
+                disabled={saving || removing}
+              />
+              <button
+                type="button"
+                className="icon-btn secret-toggle"
+                onClick={() => setShowKey((value) => !value)}
+                aria-label={showKey ? "إخفاء المفتاح" : "إظهار المفتاح"}
+                title={showKey ? "إخفاء المفتاح" : "إظهار المفتاح"}
+                disabled={saving || removing}
+              >
+                {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            <span className="field-hint">
+              الصق المفتاح كما نسخته من لوحة تحكم المزوّد دون مسافات أو أسطر إضافية.
+            </span>
+          </div>
+        ) : (
+          <>
+            <div className="field">
+              <label htmlFor={`provider-url-${provider.id}`}>عنوان خدمة Ollama</label>
+              <input
+                id={`provider-url-${provider.id}`}
+                className="text-input"
+                dir="ltr"
+                value={baseUrl}
+                onChange={(event) => {
+                  setBaseUrl(event.target.value);
+                  setError("");
+                  setTestResult(null);
+                }}
+                placeholder="http://localhost:11434/v1"
+                autoComplete="off"
+                spellCheck={false}
+                disabled={saving || removing}
+              />
+              <span className="field-hint">
+                عنوان خادم Ollama المتوافق مع OpenAI، ويُفضَّل أن ينتهي بـ{" "}
+                <code dir="ltr">/v1</code>.
+              </span>
+            </div>
+            <div className="field">
+              <label htmlFor={`provider-models-${provider.id}`}>
+                نماذج إضافية منزّلة على جهازك
+              </label>
+              <textarea
+                id={`provider-models-${provider.id}`}
+                className="text-area"
+                dir="ltr"
+                rows={2}
+                value={modelsText}
+                onChange={(event) => {
+                  setModelsText(event.target.value);
+                  setError("");
+                  setTestResult(null);
+                }}
+                placeholder={"qwen2.5:14b\nllama3.2:latest"}
+                spellCheck={false}
+                disabled={saving || removing}
+              />
+              <span className="field-hint">
+                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل. يجب تنزيل النموذج في Ollama أولاً.
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {error && (
+        <p className="provider-error" role="alert">
+          <AlertTriangle size={14} /> {error}
+        </p>
+      )}
+
+      <div className="provider-actions">
+        <button
+          type="button"
+          className="btn btn-primary btn-small"
+          onClick={() => void save()}
+          disabled={saving || testing || removing || (isCloud && !keyInput.trim())}
+        >
+          {saving ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
+          {isCloud
+            ? provider.saved_in_app
+              ? "استبدال المفتاح"
+              : provider.configured
+                ? "حفظ مفتاح جديد"
+                : "حفظ المفتاح"
+            : "حفظ الإعدادات"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-small"
+          onClick={() => void test()}
+          disabled={testing || saving || removing}
+        >
+          {testing ? <Loader2 size={15} className="spin" /> : <PlugZap size={15} />}
+          اختبار الاتصال
+        </button>
+        {provider.saved_in_app && !confirmRemove && (
+          <button
+            type="button"
+            className="btn btn-danger btn-small"
+            onClick={() => setConfirmRemove(true)}
+            disabled={saving || testing || removing}
+          >
+            <Trash2 size={14} />
+            {isCloud ? "إزالة المفتاح" : "إعادة الافتراضي"}
+          </button>
+        )}
+      </div>
+
+      {confirmRemove && (
+        <div className="provider-confirm" role="alert">
+          <p>
+            {isCloud
+              ? "سيُحذف المفتاح المحفوظ داخل التطبيق. إن وُجد مفتاح في متغيرات الخادم فسيعود العمل به، وإلا سيصبح المزوّد غير مهيأ."
+              : "ستعود إعدادات Ollama إلى القيمة الافتراضية أو متغيرات الخادم، وتُحذف النماذج المضافة."}
+          </p>
+          <div className="provider-confirm-actions">
+            <button
+              type="button"
+              className="btn btn-danger btn-small"
+              onClick={() => void remove()}
+              disabled={removing}
+            >
+              {removing ? <Loader2 size={14} className="spin" /> : <Trash2 size={14} />}
+              تأكيد الحذف
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => setConfirmRemove(false)}
+              disabled={removing}
+            >
+              إلغاء
+            </button>
+          </div>
+        </div>
+      )}
+
+      {testResult && (
+        <div
+          className={`provider-test-result ${testResult.ok ? "is-ok" : "is-fail"}`}
+          role="status"
+        >
+          <span className="provider-test-line">
+            {testResult.ok ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+            <span>{testResult.message}</span>
+          </span>
+          {testResult.ok && testResult.latency_ms > 0 && (
+            <small>زمن الاستجابة: {formatNumber(testResult.latency_ms)} مللي ثانية</small>
+          )}
+          {testResult.ok && testResult.available_models.length > 0 && (
+            <div className="provider-discovered">
+              <span className="provider-field-label">نماذج اكتشفها الخادم</span>
+              <div className="provider-model-chips">
+                {testResult.available_models.map((model) => (
+                  <code key={model} dir="ltr">
+                    {model}
+                  </code>
+                ))}
+              </div>
+              {isLocal && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-small provider-add-discovered"
+                  onClick={addDiscovered}
+                >
+                  إضافة النماذج المكتشفة إلى القائمة
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function ProvidersPage({
+  providers,
+  onProviderUpdated,
+  onManageAgents,
+  notify,
+}: ProvidersPageProps) {
+  const cloudProviders = providers.filter((provider) => provider.requires_key);
+  const readyCloud = cloudProviders.filter((provider) => provider.configured).length;
+  const appSaved = providers.filter((provider) => provider.saved_in_app).length;
+  const envKeys = providers.filter((provider) => provider.key_source === "env").length;
+
+  const ordered = [
+    ...providers.filter((provider) => !provider.is_demo && provider.id !== "ollama"),
+    ...providers.filter((provider) => provider.id === "ollama"),
+    ...providers.filter((provider) => provider.is_demo),
+  ];
+
+  return (
+    <div className="page-scroll">
+      <div className="page-container">
+        <header className="page-head">
+          <div>
+            <span className="page-eyebrow">اتصال النماذج اللغوية</span>
+            <h1>المزوّدون</h1>
+            <p>
+              اربط النماذج السحابية بمفاتيح واجهاتها البرمجية أو شغّل نماذج Ollama المحلية من
+              داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. تُحفظ الإعدادات فوراً في
+              قاعدة البيانات المحلية وتظهر مباشرة في نموذج إنشاء الوكلاء.
+            </p>
+          </div>
+          <div className="page-actions">
+            <button type="button" className="btn btn-primary" onClick={onManageAgents}>
+              <Bot size={16} />
+              إدارة الوكلاء
+            </button>
+          </div>
+        </header>
+
+        <div className="agents-summary">
+          <span className="summary-chip">
+            <Cloud size={15} /> المزوّدات السحابية الجاهزة: {formatNumber(readyCloud)} من{" "}
+            {formatNumber(cloudProviders.length)}
+          </span>
+          <span className="summary-chip">
+            <KeyRound size={15} /> إعدادات محفوظة داخل التطبيق: {formatNumber(appSaved)}
+          </span>
+          <span className={`summary-chip ${envKeys > 0 ? "" : "is-muted"}`}>
+            <Server size={15} /> مفاتيح من متغيرات الخادم: {formatNumber(envKeys)}
+          </span>
+          <span className="summary-chip is-muted">
+            <ShieldCheck size={15} /> المفاتيح تُخزَّن محلياً ولا تُعرض كاملة
+          </span>
+        </div>
+
+        <div className="skill-steps provider-guide">
+          {GUIDE_STEPS.map((step) => {
+            const Icon = step.icon;
+            return (
+              <div key={step.title} className="skill-step-card">
+                <span className="skill-step-icon">
+                  <Icon size={18} />
+                </span>
+                <div>
+                  <h3>{step.title}</h3>
+                  <p>{step.text}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="providers-grid">
+          {ordered.map((provider) => (
+            <ProviderCard
+              key={provider.id}
+              provider={provider}
+              onProviderUpdated={onProviderUpdated}
+              notify={notify}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
