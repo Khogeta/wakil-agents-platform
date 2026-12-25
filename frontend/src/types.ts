@@ -27,6 +27,7 @@ export interface Agent {
   tools: string[];
   skills: string[];
   max_steps: number;
+  max_output_tokens: number;
   memory_enabled: boolean;
   memory_window: number;
   color: AgentColor;
@@ -45,6 +46,7 @@ export interface AgentPayload {
   tools: string[];
   skills: string[];
   max_steps: number;
+  max_output_tokens: number;
   memory_enabled: boolean;
   memory_window: number;
   color: AgentColor;
@@ -152,6 +154,7 @@ export interface Run {
   duration_ms: number;
   provider: string;
   model: string;
+  output_truncated: boolean;
   created_at: string;
 }
 

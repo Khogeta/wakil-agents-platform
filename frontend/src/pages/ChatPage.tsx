@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowUp,
   BarChart3,
   BookOpen,
@@ -615,6 +616,18 @@ export function ChatPage({
 
                         {!item.pending && run && run.status === "completed" && (
                           <>
+                            {run.output_truncated && (
+                              <div className="run-truncated-note" role="status">
+                                <AlertTriangle size={17} />
+                                <div>
+                                  <strong>توقفت الإجابة عند سقف رموز الإخراج</strong>
+                                  <p>
+                                    قد تكون الإجابة غير مكتملة. ارفع «سقف رموز الإخراج» من إعدادات
+                                    الوكيل ثم أعد المحاولة للحصول على رد أطول.
+                                  </p>
+                                </div>
+                              </div>
+                            )}
                             <MarkdownContent content={run.final_output} />
                             <RunSummaryBar run={run} onInspect={() => inspect(run)} />
                           </>

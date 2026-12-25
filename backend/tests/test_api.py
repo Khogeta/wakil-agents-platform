@@ -18,6 +18,7 @@ def make_agent_payload(**overrides: Any) -> dict[str, Any]:
         "model": "demo-agent",
         "tools": ["calculator"],
         "max_steps": 6,
+        "max_output_tokens": 0,
         "memory_enabled": True,
         "memory_window": 3,
         "color": "sky",
@@ -121,6 +122,7 @@ def test_agent_crud_lifecycle(client):
         memory_enabled=False,
         memory_window=0,
         max_steps=5,
+        max_output_tokens=7000,
     )
     created_response = client.post("/api/agents", json=payload)
     assert created_response.status_code == 201
@@ -131,6 +133,7 @@ def test_agent_crud_lifecycle(client):
     assert created["memory_enabled"] is False
     assert created["memory_window"] == 0
     assert created["max_steps"] == 5
+    assert created["max_output_tokens"] == 7000
     assert created["color"] == "sky"
     assert created["icon"] == "calculator"
     assert created["runs_count"] == 0
@@ -142,7 +145,13 @@ def test_agent_crud_lifecycle(client):
 
     patched = client.patch(
         f"/api/agents/{agent_id}",
-        json={"name": "وكيل معدّل", "tools": ["database_lookup"], "memory_enabled": True, "memory_window": 2},
+        json={
+            "name": "وكيل معدّل",
+            "tools": ["database_lookup"],
+            "memory_enabled": True,
+            "memory_window": 2,
+            "max_output_tokens": 3000,
+        },
     )
     assert patched.status_code == 200
     updated = patched.json()
@@ -150,6 +159,7 @@ def test_agent_crud_lifecycle(client):
     assert updated["tools"] == ["database_lookup"]
     assert updated["memory_enabled"] is True
     assert updated["memory_window"] == 2
+    assert updated["max_output_tokens"] == 3000
     assert updated["provider"] == "demo"
 
     deleted = client.delete(f"/api/agents/{agent_id}")
@@ -174,6 +184,7 @@ def test_agent_creation_defaults(client):
     assert agent["model"] == "demo-agent"
     assert agent["tools"] == []
     assert agent["max_steps"] == 6
+    assert agent["max_output_tokens"] == 0
     assert agent["memory_enabled"] is True
     assert agent["memory_window"] == 3
     assert agent["color"] == "teal"
@@ -189,6 +200,8 @@ def test_agent_validation_rejects_invalid_configuration(client):
         make_agent_payload(model="gpt-4o"),  # نموذج لا يتبع المزوّد التجريبي
         make_agent_payload(tools=["calculator", "hacking_tool"]),
         make_agent_payload(max_steps=99),
+        make_agent_payload(max_output_tokens=99999),
+        make_agent_payload(max_output_tokens=-1),
         make_agent_payload(memory_window=50),
         make_agent_payload(color="rainbow"),
         make_agent_payload(icon="skull"),

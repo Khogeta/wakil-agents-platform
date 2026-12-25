@@ -51,6 +51,7 @@ const EMPTY_FORM: AgentPayload = {
   tools: ["file_reader"],
   skills: [],
   max_steps: 6,
+  max_output_tokens: 0,
   memory_enabled: true,
   memory_window: 3,
   color: "teal",
@@ -146,6 +147,7 @@ export function AgentFormModal({
         tools: [...agent.tools],
         skills: [...(agent.skills ?? [])],
         max_steps: agent.max_steps,
+        max_output_tokens: agent.max_output_tokens ?? 0,
         memory_enabled: agent.memory_enabled,
         memory_window: agent.memory_window,
         color: agent.color,
@@ -180,6 +182,7 @@ export function AgentFormModal({
 
   const selectedProvider = providers.find((provider) => provider.id === form.provider);
   const selectedOutputLimit = selectedProvider?.output_limits?.[form.model] ?? 0;
+  const effectiveOutputLimit = form.max_output_tokens > 0 ? form.max_output_tokens : selectedOutputLimit;
   const palette = agentColorVars(form.color);
 
   const set = <K extends keyof AgentPayload>(key: K, value: AgentPayload[K]) => {
@@ -486,8 +489,8 @@ export function AgentFormModal({
                   </small>
                   {selectedOutputLimit > 0 && (
                     <small className="provider-token-line">
-                      ترشيد الرموز: يُقيَّد ناتج كل استدعاء لهذا النموذج تلقائياً بـ{" "}
-                      {formatNumber(selectedOutputLimit)} رمزاً كحد أقصى.
+                      السقف التلقائي لهذا النموذج: {formatNumber(selectedOutputLimit)} رمزاً لكل
+                      استدعاء، ويمكنك تخصيصه لهذا الوكيل من قسم «الحدود والذاكرة».
                     </small>
                   )}
                   {onManageProviders && !selectedProvider.is_demo && (
@@ -660,6 +663,50 @@ export function AgentFormModal({
               <p className="field-hint">
                 أقصى عدد جولات يستخدم فيها الوكيل الأدوات قبل أن يصوغ إجابته النهائية. عند بلوغ الحد
                 يتوقف طلب المزيد من الأدوات.
+              </p>
+            </div>
+
+            <div className="range-field output-limit-field">
+              <div className="range-head">
+                <label htmlFor="agent-max-output-tokens">سقف رموز الإخراج لكل استدعاء</label>
+                <span className="range-value">
+                  {effectiveOutputLimit > 0
+                    ? `${formatNumber(effectiveOutputLimit)} رمز`
+                    : "غير مطبّق"}
+                </span>
+              </div>
+              <div className="output-limit-controls">
+                <input
+                  id="agent-max-output-tokens"
+                  type="number"
+                  className="text-input output-limit-input"
+                  min={0}
+                  max={32768}
+                  step={64}
+                  value={form.max_output_tokens}
+                  onChange={(event) => {
+                    const raw = Number(event.target.value);
+                    set(
+                      "max_output_tokens",
+                      Number.isFinite(raw) ? Math.min(32768, Math.max(0, Math.floor(raw))) : 0,
+                    );
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ghost-mini-btn"
+                  onClick={() => set("max_output_tokens", 0)}
+                  disabled={form.max_output_tokens === 0}
+                >
+                  استخدام التلقائي
+                </button>
+              </div>
+              <p className="field-hint">
+                حد أقصى لطول الرد الواحد، وليس عدد رموز يُطلب استهلاكها بالضرورة. القيمة 0 تستخدم
+                السقف التلقائي حسب المزوّد والنموذج
+                {selectedOutputLimit > 0 ? ` (${formatNumber(selectedOutputLimit)} هنا)` : ""}.
+                ارفعه إذا كانت الإجابات الطويلة تُختصر، أو اخفضه إذا كان رصيد مزوّد مثل OpenRouter لا
+                يغطي الحجز المسبق للسقف الأعلى. إن بلغ الرد السقف فسيظهر تنبيه في المحادثة والأثر.
               </p>
             </div>
 

@@ -1071,6 +1071,36 @@
   white-space: nowrap;
 }
 
+.output-limit-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.output-limit-controls .text-input {
+  max-width: 170px;
+  direction: ltr;
+  text-align: left;
+}
+
+.output-limit-controls .ghost-mini-btn {
+  border: 1px solid var(--line);
+  color: var(--accent-strong);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.output-limit-controls .ghost-mini-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.output-limit-field .field-hint {
+  display: block;
+  margin-top: 8px;
+}
+
 input[type="range"] {
   display: block;
   width: 100%;

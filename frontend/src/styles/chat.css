@@ -671,6 +671,36 @@
   margin-top: 9px;
 }
 
+.run-truncated-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  color: #6f4a07;
+  background: var(--amber-soft);
+  border: 1px solid rgba(183, 121, 31, 0.28);
+}
+
+.run-truncated-note > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--amber);
+}
+
+.run-truncated-note strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.run-truncated-note p {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.8;
+}
+
 /* ---------------------------- شريط ملخص التنفيذ ---------------------------- */
 
 .run-bar {
@@ -1319,6 +1349,26 @@
   color: var(--text-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.inspector-truncated-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.8;
+  color: #6f4a07;
+  background: var(--amber-soft);
+  border: 1px solid rgba(183, 121, 31, 0.25);
+}
+
+.inspector-truncated-note svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: var(--amber);
 }
 
 /* ---------------------------- تسلسل الأثر ---------------------------- */

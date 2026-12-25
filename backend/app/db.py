@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS agents (
     tools TEXT NOT NULL DEFAULT '[]',
     skills TEXT NOT NULL DEFAULT '[]',
     max_steps INTEGER NOT NULL DEFAULT 6,
+    max_output_tokens INTEGER NOT NULL DEFAULT 0,
     memory_enabled INTEGER NOT NULL DEFAULT 1,
     memory_window INTEGER NOT NULL DEFAULT 3,
     color TEXT NOT NULL DEFAULT 'teal',
@@ -96,6 +97,10 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(agents)").fetchall()}
         if "skills" not in columns:
             conn.execute("ALTER TABLE agents ADD COLUMN skills TEXT NOT NULL DEFAULT '[]'")
+        if "max_output_tokens" not in columns:
+            conn.execute(
+                "ALTER TABLE agents ADD COLUMN max_output_tokens INTEGER NOT NULL DEFAULT 0"
+            )
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

@@ -97,6 +97,11 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
 
 
+def _is_truncated_finish(finish_reason: str) -> bool:
+    """هل توقف التوليد لأن الرد بلغ سقف رموز الإخراج؟"""
+    return (finish_reason or "").strip().lower() in {"length", "max_tokens", "max_output_tokens"}
+
+
 # الحقول التي يحتاجها النموذج فعلاً من كل أداة؛ تُحذف الحقول الوصفية المكررة
 # (مثل نص الاستعلام أو الملاحظات الثابتة) من الرسائل المرسلة لتوفير الرموز.
 _TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
@@ -153,10 +158,10 @@ async def execute_agent(
     tools: list[BaseTool] = registry.resolve(agent.tools)
     tool_map: dict[str, BaseTool] = {tool.name: tool for tool in tools}
     tool_schemas = registry.openai_schemas(agent.tools)
-    output_limit = output_token_limit(agent.provider, agent.model)
+    output_limit = output_token_limit(agent.provider, agent.model, agent.max_output_tokens)
 
     try:
-        adapter = get_adapter(agent.provider, agent.model)
+        adapter = get_adapter(agent.provider, agent.model, agent.max_output_tokens)
     except LLMError as exc:
         elapsed = int((time.perf_counter() - started_total) * 1000)
         return AgentExecutionResult(
@@ -231,6 +236,8 @@ async def execute_agent(
             return {"error": message, "steps": steps}
 
         elapsed = int((time.perf_counter() - started) * 1000)
+        effective_limit = response.max_output_tokens or output_limit
+        truncated = _is_truncated_finish(response.finish_reason)
         updates: dict[str, Any] = {
             "llm_calls": state.get("llm_calls", 0) + 1,
             "input_tokens": state.get("input_tokens", 0) + response.input_tokens,
@@ -250,8 +257,14 @@ async def execute_agent(
         }
         if skipped_skills:
             step_meta["skills_skipped"] = skipped_skills
-        if output_limit > 0:
-            step_meta["max_output_tokens"] = output_limit
+        if effective_limit > 0:
+            step_meta["max_output_tokens"] = effective_limit
+        if response.cap_adjusted:
+            step_meta["output_cap_adjusted"] = True
+        if response.finish_reason:
+            step_meta["finish_reason"] = response.finish_reason
+        if truncated:
+            step_meta["truncated"] = True
 
         if response.tool_calls:
             if not offer_tools:
@@ -301,11 +314,19 @@ async def execute_agent(
 
         content = (response.content or "").strip()
         if not content:
-            message = "انتهى استدعاء النموذج دون إنتاج نص للإجابة. حاول إعادة صياغة المهمة."
+            if truncated:
+                message = (
+                    f"توقف النموذج عند سقف رموز الإخراج ({effective_limit:,}) قبل إنتاج إجابة ظاهرة. "
+                    "ارفع سقف رموز الإخراج من إعدادات الوكيل أو استخدم نموذجاً لا يستهلك رموز تفكير طويلة."
+                )
+                error_title = "توقف النموذج عند سقف رموز الإخراج"
+            else:
+                message = "انتهى استدعاء النموذج دون إنتاج نص للإجابة. حاول إعادة صياغة المهمة."
+                error_title = "إجابة فارغة من النموذج"
             steps.append(
                 _trace(
                     kind="error",
-                    title="إجابة فارغة من النموذج",
+                    title=error_title,
                     detail=message,
                     status="error",
                     duration_ms=elapsed,
@@ -315,14 +336,20 @@ async def execute_agent(
             )
             return {**updates, "error": message, "steps": steps}
 
+        answer_detail = (
+            f"أنتج النموذج إجابة نهائية من {len(content)} حرفاً"
+            + (" بناءً على مخرجات الأدوات." if state.get("tool_calls", 0) else " دون الحاجة إلى أدوات.")
+        )
+        if truncated:
+            answer_detail += (
+                f" وصلت الإجابة إلى سقف رموز الإخراج ({effective_limit:,})؛ "
+                "يمكنك رفع السقف من إعدادات الوكيل إذا أردت إجابة أطول."
+            )
         steps.append(
             _trace(
                 kind="llm",
                 title="صياغة الإجابة النهائية",
-                detail=(
-                    f"أنتج النموذج إجابة نهائية من {len(content)} حرفاً"
-                    + (" بناءً على مخرجات الأدوات." if state.get("tool_calls", 0) else " دون الحاجة إلى أدوات.")
-                ),
+                detail=answer_detail,
                 status="success",
                 duration_ms=elapsed,
                 step_index=len(steps),

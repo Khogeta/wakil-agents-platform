@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -10,6 +11,29 @@ from langchain_openai import ChatOpenAI
 from .pricing import estimate_cost_usd
 from .providers import LLMError, LLMResponse, ProviderSpec, ToolCall, resolve_provider
 from .token_policy import generation_limit_params
+
+# OpenRouter يخبرنا في خطأ 402 بأقصى عدد رموز إخراج يغطيه الرصيد المتبقي.
+_AFFORDABLE_OUTPUT_RE = re.compile(r"can only afford\s+([\d,]+)", re.IGNORECASE)
+
+
+def _affordable_output_tokens(exc: Exception) -> int | None:
+    match = _AFFORDABLE_OUTPUT_RE.search(str(exc))
+    if not match:
+        return None
+    try:
+        value = int(match.group(1).replace(",", ""))
+    except ValueError:
+        return None
+    return value if value > 0 else None
+
+
+def _finish_reason(response: Any) -> str:
+    metadata = getattr(response, "response_metadata", None) or {}
+    reason = metadata.get("finish_reason")
+    if not reason:
+        additional = getattr(response, "additional_kwargs", None) or {}
+        reason = additional.get("finish_reason")
+    return str(reason or "")
 
 
 def _content_to_text(content: Any) -> str:
@@ -69,8 +93,8 @@ def _friendly_error(exc: Exception, provider_title: str) -> LLMError:
         return LLMError(f"رفض مزوّد «{provider_title}» المفتاح. تحقق من صحة مفتاح الواجهة البرمجية (API Key).")
     if any(key in lowered for key in ("402", "requires more credits", "can only afford", "insufficient credits")):
         return LLMError(
-            f"رصيد «{provider_title}» لا يغطي هذا الطلب رغم تقييد رموز الإخراج تلقائياً. "
-            "قلّل حجم المهمة أو استخدم نموذجاً أرخص أو راجع رصيد الحساب."
+            f"رصيد «{provider_title}» لا يغطي هذا الطلب. "
+            "خفّض سقف رموز الإخراج من إعدادات الوكيل، أو قلّل حجم المهمة، أو استخدم نموذجاً أرخص، أو راجع رصيد الحساب."
         )
     if any(key in lowered for key in ("429", "rate limit", "rate_limit", "quota", "insufficient")):
         return LLMError(f"المزوّد «{provider_title}» رفض الطلب بسبب تجاوز الحد أو نفاد الرصيد. حاول لاحقاً أو تحقق من خطتك.")
@@ -89,14 +113,14 @@ def _friendly_error(exc: Exception, provider_title: str) -> LLMError:
 class OpenAICompatibleAdapter:
     """يستخدم ChatOpenAI مع عنوان أساسي مخصص ليدعم OpenAI وغيرها من المزوّدين المتوافقين."""
 
-    def __init__(self, spec: ProviderSpec, model: str) -> None:
+    def __init__(self, spec: ProviderSpec, model: str, max_output_tokens: int = 0) -> None:
         self.spec = spec
         self.model = model
+        self.requested_output_limit = max(0, int(max_output_tokens or 0))
+        self.effective_output_limit = 0
         self._client: ChatOpenAI | None = None
 
-    def _build_client(self) -> ChatOpenAI:
-        if self._client is not None:
-            return self._client
+    def _create_client(self, requested_limit: int) -> tuple[ChatOpenAI, int]:
         resolved = resolve_provider(self.spec)
         api_key = resolved.api_key
         if self.spec.requires_key and not api_key:
@@ -107,7 +131,11 @@ class OpenAICompatibleAdapter:
         if self.spec.id == "ollama":
             api_key = api_key or "ollama"
         base_url = resolved.base_url or self.spec.base_url
-        _, limit_params = generation_limit_params(self.spec.id, self.model)
+        effective_limit, limit_params = generation_limit_params(
+            self.spec.id,
+            self.model,
+            requested_limit,
+        )
         kwargs: dict[str, Any] = {
             "model": self.model,
             "api_key": api_key,
@@ -118,19 +146,48 @@ class OpenAICompatibleAdapter:
         }
         if base_url:
             kwargs["base_url"] = base_url
-        self._client = ChatOpenAI(**kwargs)
+        self.effective_output_limit = effective_limit
+        return ChatOpenAI(**kwargs), effective_limit
+
+    def _build_client(self) -> ChatOpenAI:
+        if self._client is not None:
+            return self._client
+        self._client, _ = self._create_client(self.requested_output_limit)
         return self._client
+
+    async def _invoke(
+        self,
+        client: ChatOpenAI,
+        messages: list[Any],
+        tools: list[dict[str, Any]],
+    ) -> Any:
+        runnable: Any = client.bind_tools(tools) if tools else client
+        return await runnable.ainvoke(messages)
 
     async def complete(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> LLMResponse:
         client = self._build_client()
         lc_messages = _to_langchain_messages(messages)
-        runnable: Any = client.bind_tools(tools) if tools else client
+        cap_adjusted = False
         try:
-            response = await runnable.ainvoke(lc_messages)
+            response = await self._invoke(client, lc_messages, tools)
         except LLMError:
             raise
         except Exception as exc:  # أخطاء الشبكة والمزوّد تُترجم إلى رسائل عربية
-            raise _friendly_error(exc, self.spec.title_ar) from exc
+            affordable = _affordable_output_tokens(exc)
+            current_limit = self.effective_output_limit
+            if affordable is not None and 0 < affordable < current_limit:
+                # OpenRouter يحجز رصيداً بقيمة max_tokens كاملة قبل التوليد؛
+                # إن تجاوز السقف الرصيد نعيد المحاولة بسقف يغطيه الرصيد بدل الرفض.
+                try:
+                    self._client, _ = self._create_client(affordable)
+                    cap_adjusted = True
+                    response = await self._invoke(self._client, lc_messages, tools)
+                except LLMError:
+                    raise
+                except Exception as retry_exc:
+                    raise _friendly_error(retry_exc, self.spec.title_ar) from retry_exc
+            else:
+                raise _friendly_error(exc, self.spec.title_ar) from exc
 
         input_tokens, output_tokens = _usage(response)
         tool_calls: list[ToolCall] = []
@@ -156,4 +213,7 @@ class OpenAICompatibleAdapter:
             output_tokens=output_tokens,
             cost_usd=estimate_cost_usd(self.spec.id, self.model, input_tokens, output_tokens),
             model_used=self.model,
+            finish_reason=_finish_reason(response),
+            max_output_tokens=self.effective_output_limit,
+            cap_adjusted=cap_adjusted,
         )

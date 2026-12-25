@@ -95,6 +95,9 @@ function TraceStepItem({
             </span>
             <span>إدخال {formatNumber(Number(meta.input_tokens ?? 0))}</span>
             <span>إخراج {formatNumber(Number(meta.output_tokens ?? 0))}</span>
+            {Number(meta.max_output_tokens ?? 0) > 0 && (
+              <span>سقف الإخراج {formatNumber(Number(meta.max_output_tokens))}</span>
+            )}
           </div>
         )}
         {step.type === "llm" && (mountedSkillIds.length > 0 || skippedSkills.length > 0) && (
@@ -349,6 +352,15 @@ export function RunInspector({
                   <span>{formatNumber(run.final_output.length)} حرفًا</span>
                 </div>
                 <p>{run.final_output}</p>
+                {run.output_truncated && (
+                  <div className="inspector-truncated-note" role="status">
+                    <AlertTriangle size={13} />
+                    <span>
+                      وصلت الإجابة إلى سقف رموز الإخراج؛ ارفع السقف من إعدادات الوكيل للحصول على رد
+                      أطول.
+                    </span>
+                  </div>
+                )}
               </section>
             )}
 

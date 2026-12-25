@@ -26,6 +26,7 @@ def _agent_from_row(row: sqlite3.Row) -> AgentOut:
         tools=json.loads(row["tools"]),
         skills=json.loads(row["skills"]) if "skills" in row.keys() and row["skills"] else [],
         max_steps=row["max_steps"],
+        max_output_tokens=row["max_output_tokens"] if "max_output_tokens" in row.keys() else 0,
         memory_enabled=bool(row["memory_enabled"]),
         memory_window=row["memory_window"],
         color=row["color"],
@@ -37,6 +38,13 @@ def _agent_from_row(row: sqlite3.Row) -> AgentOut:
 
 
 def _run_from_row(row: sqlite3.Row) -> RunOut:
+    steps = json.loads(row["steps"])
+    output_truncated = any(
+        isinstance(step, dict)
+        and isinstance(step.get("meta"), dict)
+        and bool(step["meta"].get("truncated"))
+        for step in steps
+    )
     return RunOut(
         id=row["id"],
         agent_id=row["agent_id"],
@@ -45,7 +53,7 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         status=row["status"],
         final_output=row["final_output"],
         error=row["error"],
-        steps=json.loads(row["steps"]),
+        steps=steps,
         llm_calls=row["llm_calls"],
         tool_calls=row["tool_calls"],
         input_tokens=row["input_tokens"],
@@ -54,6 +62,7 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         duration_ms=row["duration_ms"],
         provider=row["provider"],
         model=row["model"],
+        output_truncated=output_truncated,
         created_at=row["created_at"],
     )
 
@@ -86,8 +95,9 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
             """
             INSERT INTO agents (
                 id, name, description, instructions, provider, model, tools, skills,
-                max_steps, memory_enabled, memory_window, color, icon, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                max_steps, max_output_tokens, memory_enabled, memory_window, color, icon,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 agent_id,
@@ -99,6 +109,7 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
                 json.dumps(payload.tools, ensure_ascii=False),
                 json.dumps(payload.skills, ensure_ascii=False),
                 payload.max_steps,
+                payload.max_output_tokens,
                 int(payload.memory_enabled),
                 payload.memory_window,
                 payload.color,
@@ -124,8 +135,8 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
             """
             UPDATE agents SET
                 name = ?, description = ?, instructions = ?, provider = ?, model = ?,
-                tools = ?, skills = ?, max_steps = ?, memory_enabled = ?, memory_window = ?,
-                color = ?, icon = ?, updated_at = ?
+                tools = ?, skills = ?, max_steps = ?, max_output_tokens = ?,
+                memory_enabled = ?, memory_window = ?, color = ?, icon = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -137,6 +148,7 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
                 json.dumps(merged["tools"], ensure_ascii=False),
                 json.dumps(merged.get("skills") or [], ensure_ascii=False),
                 merged["max_steps"],
+                merged["max_output_tokens"],
                 int(merged["memory_enabled"]),
                 merged["memory_window"],
                 merged["color"],
@@ -183,7 +195,8 @@ def create_run(
     snapshot = agent.model_dump(
         include={
             "id", "name", "description", "instructions", "provider", "model",
-            "tools", "skills", "max_steps", "memory_enabled", "memory_window",
+            "tools", "skills", "max_steps", "max_output_tokens",
+            "memory_enabled", "memory_window",
         }
     )
     with get_db() as conn:

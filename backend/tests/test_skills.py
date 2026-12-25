@@ -579,11 +579,13 @@ def test_init_db_migrates_old_agents_table_and_seed_attaches_skills(isolated_env
     columns = {row[1] for row in conn.execute("PRAGMA table_info(agents)").fetchall()}
     conn.close()
     assert "skills" in columns
+    assert "max_output_tokens" in columns
 
     legacy = list_agents()
     assert len(legacy) == 1
     assert legacy[0].id == "agt_legacy"
     assert legacy[0].skills == []
+    assert legacy[0].max_output_tokens == 0
 
     # بذر الترقية يركّب مهارات البذرة على الوكيل القديم المطابق
     seed_agents()

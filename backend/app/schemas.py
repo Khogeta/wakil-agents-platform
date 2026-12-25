@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+MAX_OUTPUT_TOKENS = 32768
+
 AgentColor = Literal["teal", "amber", "violet", "rose", "sky", "lime"]
 AgentIcon = Literal[
     "search", "bar-chart", "file-text", "bot", "sparkles", "database", "calculator", "briefcase"
@@ -59,6 +61,8 @@ class AgentBase(BaseModel):
     tools: list[str] = Field(default_factory=list, max_length=12)
     skills: list[str] = Field(default_factory=list, max_length=12)
     max_steps: int = Field(default=6, ge=1, le=12)
+    # سقف رموز الإخراج لكل استدعاء؛ صفر يعني استخدام السقف التلقائي للمزوّد والنموذج.
+    max_output_tokens: int = Field(default=0, ge=0, le=MAX_OUTPUT_TOKENS)
     memory_enabled: bool = True
     memory_window: int = Field(default=3, ge=0, le=10)
     color: AgentColor = "teal"
@@ -93,6 +97,7 @@ class AgentUpdate(BaseModel):
     tools: list[str] | None = Field(default=None, max_length=12)
     skills: list[str] | None = Field(default=None, max_length=12)
     max_steps: int | None = Field(default=None, ge=1, le=12)
+    max_output_tokens: int | None = Field(default=None, ge=0, le=MAX_OUTPUT_TOKENS)
     memory_enabled: bool | None = None
     memory_window: int | None = Field(default=None, ge=0, le=10)
     color: AgentColor | None = None
@@ -150,6 +155,8 @@ class RunOut(BaseModel):
     duration_ms: int = 0
     provider: str = "demo"
     model: str = "demo-agent"
+    # مشتق من خطوات التنفيذ: هل وصل الرد النهائي إلى سقف رموز الإخراج؟
+    output_truncated: bool = False
     created_at: str
 
     @property

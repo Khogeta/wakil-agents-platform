@@ -78,6 +78,12 @@ class LLMResponse:
     output_tokens: int = 0
     cost_usd: float = 0.0
     model_used: str = ""
+    # سبب توقف التوليد لدى المزوّد مثل stop أو length (سقف الإخراج).
+    finish_reason: str = ""
+    # سقف رموز الإخراج المطبّق فعلياً على هذا الاستدعاء (0 إذا لم يُطبّق سقف).
+    max_output_tokens: int = 0
+    # هل خُفِّض السقف تلقائياً بسبب حد الرصيد لدى المزوّد؟
+    cap_adjusted: bool = False
 
 
 @dataclass(frozen=True)
@@ -309,7 +315,8 @@ def get_provider(provider_id: str) -> ProviderSpec:
     return spec
 
 
-def get_adapter(provider_id: str, model: str):
+def get_adapter(provider_id: str, model: str, max_output_tokens: int = 0):
+    """يُنشئ المحوّل المناسب؛ يمكن تمرير سقف إخراج مخصّص من إعدادات الوكيل."""
     from .demo_model import DemoAdapter
     from .openai_adapter import OpenAICompatibleAdapter
 
@@ -322,4 +329,4 @@ def get_adapter(provider_id: str, model: str):
         )
     if spec.is_demo:
         return DemoAdapter()
-    return OpenAICompatibleAdapter(spec, model)
+    return OpenAICompatibleAdapter(spec, model, max_output_tokens=max_output_tokens)
