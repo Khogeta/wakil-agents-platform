@@ -9,7 +9,10 @@ venv/
 # بيانات المنصة المحلية
 backend/data/wakil.db
 backend/data/*.db
+*.db
+*.sqlite
 *.sqlite3
+*.log
 
 # الواجهة الأمامية
 frontend/node_modules/
@@ -17,9 +20,14 @@ frontend/dist/
 frontend/.vite/
 *.tsbuildinfo
 
-# البيئة
+# البيئة والأسرار (لا ترفع أي ملف مفاتيح أو أسرار)
 .env
-.env.local
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials/
 
 # نظام التشغيل
 .DS_Store
