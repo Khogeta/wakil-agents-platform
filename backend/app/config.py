@@ -1,23 +1,78 @@
 """إعدادات منصة «وكيل» المركزية."""
 from __future__ import annotations
 
+import os
+import shutil
+import sys
 from functools import lru_cache
 from pathlib import Path
 
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-BACKEND_DIR = Path(__file__).resolve().parent.parent
-PROJECT_ROOT = BACKEND_DIR.parent
-DATA_DIR = BACKEND_DIR / "data"
-FILES_DIR = DATA_DIR / "files"
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+
+def _default_user_data_dir() -> Path:
+    """مجلد بيانات المستخدم الدائم عند تشغيل النسخة المغلّفة (EXE)."""
+    override = os.environ.get("WAKIL_DATA_DIR")
+    if override:
+        return Path(override).expanduser().resolve()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "Wakil" / "data"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "Wakil" / "data"
+    base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(base) / "Wakil" / "data"
+
+
+if IS_FROZEN:
+    # PyInstaller onefile: الموارد داخل مجلد الاستخراج المؤقت، والبيانات القابلة
+    # للكتابة في مجلد المستخدم حتى تبقى بعد إغلاق التطبيق وبعد تحديث الـ EXE.
+    EXE_DIR = Path(sys.executable).resolve().parent
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", EXE_DIR)).resolve()
+    BACKEND_DIR = RESOURCE_DIR / "backend"
+    PROJECT_ROOT = EXE_DIR
+    DATA_DIR = _default_user_data_dir()
+    APP_HOME = DATA_DIR.parent if DATA_DIR.name.lower() == "data" else DATA_DIR
+    FILES_DIR = DATA_DIR / "files"
+    BUNDLED_DATA_DIR = BACKEND_DIR / "data"
+    _ENV_FILES = (PROJECT_ROOT / ".env", DATA_DIR / ".env")
+    _FRONTEND_DIST = RESOURCE_DIR / "frontend" / "dist"
+else:
+    BACKEND_DIR = Path(__file__).resolve().parent.parent
+    PROJECT_ROOT = BACKEND_DIR.parent
+    DATA_DIR = BACKEND_DIR / "data"
+    APP_HOME = DATA_DIR
+    FILES_DIR = DATA_DIR / "files"
+    BUNDLED_DATA_DIR = DATA_DIR
+    _ENV_FILES = (PROJECT_ROOT / ".env", BACKEND_DIR / ".env")
+    _FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
+
+
+def sync_bundled_dir(source: Path, destination: Path) -> None:
+    """ينسخ الملفات المضمّنة غير الموجودة فقط، فلا يستبدل تعديلات المستخدم أو بياناته."""
+    try:
+        if not source.is_dir():
+            return
+        destination.mkdir(parents=True, exist_ok=True)
+        if source.resolve() == destination.resolve():
+            return
+        for path in source.iterdir():
+            target = destination / path.name
+            if path.is_file() and not target.exists():
+                shutil.copy2(path, target)
+    except OSError:
+        # لا نُفشل الإقلاع بسبب تعذّر نسخ ملفات البذرة؛ التطبيق يعمل بالموجود.
+        return
 
 
 class Settings(BaseSettings):
     """إعدادات تُقرأ من متغيرات البيئة وملف .env."""
 
     model_config = SettingsConfigDict(
-        env_file=(PROJECT_ROOT / ".env", BACKEND_DIR / ".env"),
+        env_file=_ENV_FILES,
         env_file_encoding="utf-8",
         env_prefix="WAKIL_",
         extra="ignore",
@@ -35,7 +90,7 @@ class Settings(BaseSettings):
 
     # الواجهة
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
-    frontend_dist: Path = PROJECT_ROOT / "frontend" / "dist"
+    frontend_dist: Path = _FRONTEND_DIST
 
     # بيانات البداية
     seed_demo: bool = True
@@ -71,4 +126,8 @@ def get_settings() -> Settings:
     settings.business_db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.data_files_dir.mkdir(parents=True, exist_ok=True)
     settings.skills_dir.mkdir(parents=True, exist_ok=True)
+    if IS_FROZEN:
+        # عند أول تشغيل أو بعد تحديث الـ EXE: انسخ ملفات المعرفة والمهارات المضمّنة الناقصة.
+        sync_bundled_dir(BUNDLED_DATA_DIR / "files", settings.data_files_dir)
+        sync_bundled_dir(BUNDLED_DATA_DIR / "skills", settings.skills_dir)
     return settings

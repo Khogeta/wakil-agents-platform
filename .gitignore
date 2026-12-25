@@ -24,3 +24,7 @@ frontend/.vite/
 # نظام التشغيل
 .DS_Store
 Thumbs.db
+
+# مخرجات بناء سطح المكتب (PyInstaller)
+/build/
+/release/
