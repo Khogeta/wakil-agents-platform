@@ -21,7 +21,7 @@ DEMO_OUTPUT_TOKEN_LIMIT = 0
 PROVIDER_OUTPUT_TOKEN_LIMITS: dict[str, int] = {
     "openai": DEFAULT_OUTPUT_TOKEN_LIMIT,
     "deepseek": DEFAULT_OUTPUT_TOKEN_LIMIT,
-    "groq": DEFAULT_OUTPUT_TOKEN_LIMIT,
+    "grok": DEFAULT_OUTPUT_TOKEN_LIMIT,
     "openrouter": DEFAULT_OUTPUT_TOKEN_LIMIT,
     "ollama": LOCAL_OUTPUT_TOKEN_LIMIT,
     "demo": DEMO_OUTPUT_TOKEN_LIMIT,
@@ -75,12 +75,12 @@ def generation_limit_params(
     """يعيد (السقف المطبّق، وسائط ChatOpenAI) لإرسال حد الإخراج بالحقل المناسب لكل مزوّد.
 
     ChatOpenAI يحوّل ``max_tokens`` إلى ``max_completion_tokens`` في الطلب المرسل،
-    وهو ما تقبله OpenAI وGroq. أما OpenRouter وDeepSeek وخدمات Ollama/LM Studio
+    وهو ما تقبله OpenAI وGrok. أما OpenRouter وDeepSeek وخدمات Ollama/LM Studio
     المتوافقة فتعمل بموثوقية أكبر مع حقل ``max_tokens`` الصريح عبر ``extra_body``.
     """
     limit = output_token_limit(provider_id, model, requested_limit)
     if limit <= 0:
         return 0, {}
-    if provider_id in {"openai", "groq"}:
+    if provider_id in {"openai", "grok"}:
         return limit, {"max_tokens": limit}
     return limit, {"extra_body": {"max_tokens": limit}}

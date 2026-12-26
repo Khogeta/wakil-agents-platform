@@ -46,7 +46,7 @@ const GUIDE_STEPS = [
   {
     icon: PlugZap,
     title: "سحابي أو محلي",
-    text: "أدخل مفاتيح OpenAI وDeepSeek وGroq وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك وأضف النماذج المتاحة. زر اختبار الاتصال يتحقق فوراً.",
+    text: "أدخل مفاتيح OpenAI وDeepSeek وGrok وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك وأضف النماذج المتاحة. زر اختبار الاتصال يتحقق فوراً.",
   },
   {
     icon: Gauge,
@@ -71,7 +71,7 @@ function providerTone(provider: Provider): AgentColor {
   if (provider.id === "ollama") return "lime";
   if (provider.id === "openai") return "sky";
   if (provider.id === "deepseek") return "violet";
-  if (provider.id === "groq") return "amber";
+  if (provider.id === "grok") return "amber";
   return "teal";
 }
 

@@ -103,8 +103,14 @@ class Settings(BaseSettings):
     openrouter_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("OPENROUTER_API_KEY", "WAKIL_OPENROUTER_API_KEY")
     )
-    groq_api_key: str | None = Field(
-        default=None, validation_alias=AliasChoices("GROQ_API_KEY", "WAKIL_GROQ_API_KEY")
+    grok_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "XAI_API_KEY",
+            "GROK_API_KEY",
+            "WAKIL_XAI_API_KEY",
+            "WAKIL_GROK_API_KEY",
+        ),
     )
     deepseek_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("DEEPSEEK_API_KEY", "WAKIL_DEEPSEEK_API_KEY")

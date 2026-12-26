@@ -149,16 +149,22 @@ PROVIDERS: dict[str, ProviderSpec] = {
         key_hint_ar="أدخل مفتاح DeepSeek من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: DEEPSEEK_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
     ),
-    "groq": ProviderSpec(
-        id="groq",
-        title_ar="جروق (Groq)",
-        description_ar="استدلال سريع للنماذج المفتوحة مثل عائلة LLaMA عبر منصة Groq السحابية.",
-        models=("llama-3.3-70b-versatile", "llama-3.1-8b-instant"),
+    "grok": ProviderSpec(
+        id="grok",
+        title_ar="جروك من سبيس إكس (Grok)",
+        description_ar=(
+            "نماذج Grok من SpaceX Super Intelligence (xAI) للمحادثة والاستدلال "
+            "واستدعاء الأدوات عبر واجهة متوافقة مع OpenAI."
+        ),
+        models=("grok-4.7", "grok-4.6", "grok-4.5", "grok-4.3"),
         requires_key=True,
-        api_key_attr="groq_api_key",
-        base_url="https://api.groq.com/openai/v1",
-        key_hint_ar="أدخل مفتاح Groq من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: GROQ_API_KEY)",
-        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
+        api_key_attr="grok_api_key",
+        base_url="https://api.grok.com/v1",
+        key_hint_ar=(
+            "أدخل مفتاح Grok من صفحة «المزوّدون» داخل التطبيق. "
+            "(المتغير الاختياري للخادم: GROK_API_KEY أو XAI_API_KEY)"
+        ),
+        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) من SpaceX AI واتصالاً بالإنترنت.",
     ),
     "openrouter": ProviderSpec(
         id="openrouter",

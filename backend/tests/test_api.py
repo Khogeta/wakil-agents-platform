@@ -47,7 +47,7 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     response = client.get("/api/providers")
     assert response.status_code == 200
     providers = {item["id"]: item for item in response.json()}
-    assert set(providers) == {"demo", "openai", "deepseek", "groq", "openrouter", "ollama"}
+    assert set(providers) == {"demo", "openai", "deepseek", "grok", "openrouter", "ollama"}
 
     demo = providers["demo"]
     assert demo["configured"] is True
@@ -65,6 +65,12 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     ollama = providers["ollama"]
     assert ollama["configured"] is True
     assert ollama["requires_key"] is False
+
+    grok = providers["grok"]
+    assert grok["configured"] is False
+    assert grok["requires_key"] is True
+    assert grok["base_url"] == "https://api.grok.com/v1"
+    assert "grok-4.7" in grok["models"]
 
 
 def test_tools_endpoint_lists_three_registered_tools_with_arabic_metadata(client):

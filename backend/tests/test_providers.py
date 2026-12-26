@@ -106,6 +106,22 @@ def test_replace_and_delete_saved_cloud_key(client):
     assert "لا توجد إعدادات محفوظة" in again.json()["detail"]
 
 
+def test_grok_env_key_aliases_are_supported(client, monkeypatch):
+    from backend.app.config import get_settings
+
+    for env_name in ("XAI_API_KEY", "GROK_API_KEY", "WAKIL_XAI_API_KEY", "WAKIL_GROK_API_KEY"):
+        monkeypatch.setenv(env_name, "xai-grok-env-key-5555")
+        get_settings.cache_clear()
+        try:
+            grok = _provider(client, "grok")
+            assert grok["configured"] is True
+            assert grok["key_source"] == "env"
+            assert grok["key_masked"].endswith("5555")
+        finally:
+            monkeypatch.delenv(env_name, raising=False)
+            get_settings.cache_clear()
+
+
 def test_env_key_remains_optional_fallback_and_app_key_wins(client, monkeypatch):
     from backend.app.config import get_settings
 
@@ -392,7 +408,7 @@ def test_token_policy_limits_models_and_reasoning_headroom():
         DEFAULT_OUTPUT_TOKEN_LIMIT,
         {"max_tokens": DEFAULT_OUTPUT_TOKEN_LIMIT},
     )
-    assert generation_limit_params("groq", "llama-3.1-8b-instant") == (
+    assert generation_limit_params("grok", "grok-4.7") == (
         DEFAULT_OUTPUT_TOKEN_LIMIT,
         {"max_tokens": DEFAULT_OUTPUT_TOKEN_LIMIT},
     )
@@ -452,14 +468,14 @@ def test_adapter_applies_provider_output_caps(client, monkeypatch):
     monkeypatch.setattr(openai_adapter, "ChatOpenAI", FakeChatOpenAI)
     from backend.app.runtime.providers import get_adapter
 
-    for provider_id in ("openai", "deepseek", "groq", "openrouter"):
+    for provider_id in ("openai", "deepseek", "grok", "openrouter"):
         client.put(f"/api/providers/{provider_id}", json={"api_key": "sk-test-token-cap-1234"})
 
     get_adapter("openai", "gpt-4.1-mini")._build_client()
     assert captured[-1]["max_tokens"] == 4096
     assert "extra_body" not in captured[-1]
 
-    get_adapter("groq", "llama-3.1-8b-instant")._build_client()
+    get_adapter("grok", "grok-4.7")._build_client()
     assert captured[-1]["max_tokens"] == 4096
     assert "extra_body" not in captured[-1]
 
