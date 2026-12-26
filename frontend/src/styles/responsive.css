@@ -599,3 +599,23 @@
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 700px) {
+  .tool-group-hint {
+    display: none;
+  }
+
+  .tool-group-toggle {
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .tool-group-body {
+    padding: 14px;
+  }
+
+  .tool-option-group-list {
+    margin-inline-start: 10px;
+    padding-inline-start: 8px;
+  }
+}

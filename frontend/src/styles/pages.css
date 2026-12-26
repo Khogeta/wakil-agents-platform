@@ -3761,3 +3761,297 @@ input[type="range"]::-moz-range-thumb {
   font-size: 11.5px;
   line-height: 1.7;
 }
+
+/* ============================================================
+   تجميع الأدوات الخارجية حسب التكامل (MCP / REST)
+   ============================================================ */
+
+.tool-group-card {
+  --tool-color: var(--accent);
+  --tool-soft: var(--accent-soft);
+  grid-column: 1 / -1;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(16, 36, 31, 0.035);
+}
+
+.tool-group-card.tone-violet {
+  --tool-color: #6d4fc4;
+  --tool-soft: #ede9fb;
+}
+
+.tool-group-card.tone-amber {
+  --tool-color: #a36412;
+  --tool-soft: #fdf0db;
+}
+
+.tool-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 16px 18px;
+  text-align: start;
+  background: var(--surface);
+  transition: background 0.15s ease;
+}
+
+.tool-group-toggle:hover {
+  background: var(--surface-soft);
+}
+
+.tool-group-card.is-open .tool-group-toggle {
+  background: var(--surface-soft);
+}
+
+.tool-group-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-group-eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tool-group-count {
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--tool-color);
+  background: var(--tool-soft);
+}
+
+.tool-group-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--amber);
+}
+
+.tool-group-heading strong {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.tool-group-side {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 10px;
+}
+
+.tool-group-hint {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tool-group-chevron {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.tool-group-chevron svg {
+  transition: transform 0.18s ease;
+}
+
+.tool-group-card.is-open .tool-group-chevron {
+  color: var(--tool-color);
+  background: var(--tool-soft);
+  border-color: transparent;
+}
+
+.tool-group-card.is-open .tool-group-chevron svg {
+  transform: rotate(180deg);
+}
+
+.tool-group-body {
+  padding: 16px 18px 18px;
+  border-top: 1px dashed var(--line);
+  animation: fadeUp 0.2s ease both;
+}
+
+.tools-grid.is-nested {
+  margin-bottom: 0;
+}
+
+/* اختيار أدوات التكاملات داخل نموذج الوكيل */
+
+.tool-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tool-option-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 13px;
+  text-align: start;
+  background: var(--surface-soft);
+  border: 1px solid var(--line-strong);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.tool-option-group-toggle:hover {
+  background: #f5f2ec;
+  border-color: #cfc8ba;
+}
+
+.tool-option-group.is-open > .tool-option-group-toggle {
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(16, 36, 31, 0.05);
+}
+
+.tool-option-group-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 11px;
+}
+
+.tool-option-group.kind-mcp .tool-option-group-icon {
+  color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.tool-option-group.kind-rest .tool-option-group-icon {
+  color: #a36412;
+  background: #fdf0db;
+}
+
+.tool-option-group-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.tool-option-group-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tool-option-group-kind {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.tool-option-group.kind-mcp .tool-option-group-kind {
+  color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.tool-option-group.kind-rest .tool-option-group-kind {
+  color: #a36412;
+  background: #fdf0db;
+}
+
+.tool-option-group-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.tool-option-group-meta.has-active {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.tool-option-group-chevron {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: rgba(23, 33, 29, 0.045);
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.tool-option-group-chevron svg {
+  transition: transform 0.18s ease;
+}
+
+.tool-option-group.is-open .tool-option-group-chevron svg {
+  transform: rotate(180deg);
+}
+
+.tool-option-group.kind-mcp.is-open .tool-option-group-chevron {
+  color: var(--violet);
+  background: var(--violet-soft);
+}
+
+.tool-option-group.kind-rest.is-open .tool-option-group-chevron {
+  color: #a36412;
+  background: #fdf0db;
+}
+
+.tool-option-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-inline-start: 17px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--line-strong);
+  animation: fadeUp 0.2s ease both;
+}
+
+.tool-option-group.kind-mcp .tool-option-group-list {
+  border-inline-start-color: rgba(107, 79, 196, 0.28);
+}
+
+.tool-option-group.kind-rest .tool-option-group-list {
+  border-inline-start-color: rgba(183, 121, 31, 0.3);
+}

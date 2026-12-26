@@ -20,7 +20,14 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ToolInfo } from "../types";
-import { integrationKindLabel, prettyJson } from "../lib/format";
+import { formatNumber, integrationKindLabel, prettyJson } from "../lib/format";
+import {
+  groupToolCollections,
+  isExternalTool,
+  safeDomId,
+  toolCountLabel,
+  type ExternalToolGroup,
+} from "../lib/tools";
 
 interface ToolsPageProps {
   tools: ToolInfo[];
@@ -113,9 +120,163 @@ const ROADMAP = [
 
 export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
-  const externalTools = tools.filter(
-    (tool) => tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id),
-  );
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const collections = groupToolCollections(tools);
+  const externalTools = tools.filter(isExternalTool);
+  const externalGroupsCount = collections.filter((entry) => entry.kind === "group").length;
+
+  const toggleGroup = (key: string) => {
+    setOpenGroups((previous) => ({ ...previous, [key]: !previous[key] }));
+  };
+
+  const renderToolCard = (tool: ToolInfo) => {
+    const isExternal = isExternalTool(tool);
+    const externalSpec = tool.source === "mcp" || tool.source === "rest" ? tool.source : "rest";
+    const meta = isExternal
+      ? {
+          icon: externalSpec === "mcp" ? Plug : Globe,
+          tone: externalSpec === "mcp" ? "violet" : "amber",
+          step: `أداة خارجية عبر ${integrationKindLabel(externalSpec)}`,
+        }
+      : (TOOL_META[tool.name] ?? { icon: Wrench, tone: "teal", step: "أداة مسجّلة" });
+    const Icon = meta.icon;
+    const open = Boolean(openSchemas[tool.name]);
+    const needsApproval = Boolean(tool.requires_approval);
+    return (
+      <article key={tool.name} className={`tool-card tone-${meta.tone}`}>
+        <div className="tool-card-head">
+          <span className="tool-card-icon">
+            <Icon size={24} />
+          </span>
+          <div className="tool-card-title">
+            <h2>{tool.title_ar}</h2>
+            <code dir="ltr">{tool.name}</code>
+          </div>
+          {needsApproval ? (
+            <span className="ready-pill is-warn">
+              <ShieldCheck size={12} />
+              بموافقة بشرية
+            </span>
+          ) : (
+            <span className="ready-pill is-ready">
+              <i />
+              جاهزة
+            </span>
+          )}
+        </div>
+
+        <div className="tool-tags">
+          <span className="tool-tag">{tool.category_ar}</span>
+          <span className="tool-tag is-soft">{meta.step}</span>
+          {isExternal && tool.integration_name && (
+            <span className="tool-tag is-soft">
+              التكامل: {tool.integration_name}
+            </span>
+          )}
+        </div>
+
+        <p className="tool-desc">{tool.description_ar}</p>
+
+        <div className="tool-permission">
+          <ShieldCheck size={16} />
+          <div>
+            <small>الصلاحية الممنوحة</small>
+            <strong>{tool.permission_ar}</strong>
+          </div>
+          <span className="risk-chip">مستوى الخطورة: {tool.risk_ar}</span>
+        </div>
+
+        <div className="tool-example">
+          <MessageSquareQuote size={15} />
+          <div>
+            <small>مثال على مهمة تستدعيها</small>
+            <p>{tool.example_ar}</p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="tool-schema-toggle"
+          onClick={() => setOpenSchemas((previous) => ({ ...previous, [tool.name]: !previous[tool.name] }))}
+          aria-expanded={open}
+        >
+          <span>
+            <Code2 size={15} />
+            مخطط المدخلات (JSON Schema)
+          </span>
+          <ChevronDown size={16} className={open ? "is-rotated" : ""} />
+        </button>
+        {open && (
+          <div className="tool-schema">
+            <p>
+              مخطط JSON (صيغة معيارية لوصف البيانات) يحدد الحقول التي تقبلها الأداة وأنواعها
+              وحدودها، ويتحقق منها المحرّك قبل التنفيذ.
+            </p>
+            <pre dir="ltr">{prettyJson(tool.parameters)}</pre>
+          </div>
+        )}
+
+        <p className="tool-card-foot">
+          <Sparkles size={13} />
+          {isExternal
+            ? needsApproval
+              ? "أداة خارجية حساسة: لا تُستدعى إلا إذا فعّلها الوكيل، ويتوقف التنفيذ لطلب موافقتك قبل كل استدعاء."
+              : "أداة خارجية مفعّلة للتنفيذ المباشر: لا تُستدعى إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."
+            : "لا تُستدعى هذه الأداة إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."}
+        </p>
+      </article>
+    );
+  };
+
+  const renderExternalGroup = (group: ExternalToolGroup) => {
+    const open = Boolean(openGroups[group.key]);
+    const needsApproval = group.tools.some((tool) => tool.requires_approval);
+    const GroupIcon = group.kind === "rest" ? Globe : Plug;
+    const kindLabel = integrationKindLabel(group.kind);
+    const bodyId = safeDomId("tool-group-body", group.key);
+    return (
+      <article
+        key={group.key}
+        className={`tool-group-card tone-${group.kind === "rest" ? "amber" : "violet"} ${open ? "is-open" : ""}`}
+      >
+        <button
+          type="button"
+          className="tool-group-toggle"
+          onClick={() => toggleGroup(group.key)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+        >
+          <span className="tool-card-icon">
+            <GroupIcon size={24} />
+          </span>
+          <span className="tool-group-heading">
+            <span className="tool-group-eyebrow">
+              <span>تكامل خارجي · {kindLabel}</span>
+              <span className="tool-group-count">{toolCountLabel(group.tools.length)}</span>
+              {needsApproval && (
+                <span className="tool-group-warn">
+                  <ShieldCheck size={11} />
+                  أدوات بموافقة بشرية
+                </span>
+              )}
+            </span>
+            <strong>{group.title}</strong>
+          </span>
+          <span className="tool-group-side">
+            <span className="tool-group-hint">{open ? "إخفاء الأدوات" : "عرض الأدوات"}</span>
+            <span className="tool-group-chevron" aria-hidden="true">
+              <ChevronDown size={18} />
+            </span>
+          </span>
+        </button>
+        {open && (
+          <div id={bodyId} className="tool-group-body">
+            <div className="tools-grid is-nested">{group.tools.map(renderToolCard)}</div>
+          </div>
+        )}
+      </article>
+    );
+  };
 
   return (
     <div className="page-scroll">
@@ -143,9 +304,14 @@ export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPage
             <span className="summary-chip is-static">
               <Wrench size={15} /> {tools.length} أدوات مسجّلة
             </span>
+            {externalGroupsCount > 0 && (
+              <span className="summary-chip is-static">
+                <Plug size={15} /> {formatNumber(externalGroupsCount)} تكاملات خارجية
+              </span>
+            )}
             {externalTools.length > 0 && (
               <span className="summary-chip is-static">
-                <Plug size={15} /> {externalTools.length} أدوات خارجية
+                <Wrench size={15} /> {formatNumber(externalTools.length)} أدوات خارجية
               </span>
             )}
             <span className="summary-chip is-static">
@@ -155,105 +321,9 @@ export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPage
         </header>
 
         <div className="tools-grid">
-          {tools.map((tool) => {
-            const isExternal =
-              tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id);
-            const externalSpec = tool.source === "mcp" || tool.source === "rest" ? tool.source : "rest";
-            const meta = isExternal
-              ? {
-                  icon: externalSpec === "mcp" ? Plug : Globe,
-                  tone: externalSpec === "mcp" ? "violet" : "amber",
-                  step: `أداة خارجية عبر ${integrationKindLabel(externalSpec)}`,
-                }
-              : TOOL_META[tool.name] ?? { icon: Wrench, tone: "teal", step: "أداة مسجّلة" };
-            const Icon = meta.icon;
-            const open = Boolean(openSchemas[tool.name]);
-            const needsApproval = Boolean(tool.requires_approval);
-            return (
-              <article key={tool.name} className={`tool-card tone-${meta.tone}`}>
-                <div className="tool-card-head">
-                  <span className="tool-card-icon">
-                    <Icon size={24} />
-                  </span>
-                  <div className="tool-card-title">
-                    <h2>{tool.title_ar}</h2>
-                    <code dir="ltr">{tool.name}</code>
-                  </div>
-                  {needsApproval ? (
-                    <span className="ready-pill is-warn">
-                      <ShieldCheck size={12} />
-                      بموافقة بشرية
-                    </span>
-                  ) : (
-                    <span className="ready-pill is-ready">
-                      <i />
-                      جاهزة
-                    </span>
-                  )}
-                </div>
-
-                <div className="tool-tags">
-                  <span className="tool-tag">{tool.category_ar}</span>
-                  <span className="tool-tag is-soft">{meta.step}</span>
-                  {isExternal && tool.integration_name && (
-                    <span className="tool-tag is-soft">
-                      التكامل: {tool.integration_name}
-                    </span>
-                  )}
-                </div>
-
-                <p className="tool-desc">{tool.description_ar}</p>
-
-                <div className="tool-permission">
-                  <ShieldCheck size={16} />
-                  <div>
-                    <small>الصلاحية الممنوحة</small>
-                    <strong>{tool.permission_ar}</strong>
-                  </div>
-                  <span className="risk-chip">مستوى الخطورة: {tool.risk_ar}</span>
-                </div>
-
-                <div className="tool-example">
-                  <MessageSquareQuote size={15} />
-                  <div>
-                    <small>مثال على مهمة تستدعيها</small>
-                    <p>{tool.example_ar}</p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="tool-schema-toggle"
-                  onClick={() => setOpenSchemas((previous) => ({ ...previous, [tool.name]: !previous[tool.name] }))}
-                  aria-expanded={open}
-                >
-                  <span>
-                    <Code2 size={15} />
-                    مخطط المدخلات (JSON Schema)
-                  </span>
-                  <ChevronDown size={16} className={open ? "is-rotated" : ""} />
-                </button>
-                {open && (
-                  <div className="tool-schema">
-                    <p>
-                      مخطط JSON (صيغة معيارية لوصف البيانات) يحدد الحقول التي تقبلها الأداة وأنواعها
-                      وحدودها، ويتحقق منها المحرّك قبل التنفيذ.
-                    </p>
-                    <pre dir="ltr">{prettyJson(tool.parameters)}</pre>
-                  </div>
-                )}
-
-                <p className="tool-card-foot">
-                  <Sparkles size={13} />
-                  {isExternal
-                    ? needsApproval
-                      ? "أداة خارجية حساسة: لا تُستدعى إلا إذا فعّلها الوكيل، ويتوقف التنفيذ لطلب موافقتك قبل كل استدعاء."
-                      : "أداة خارجية مفعّلة للتنفيذ المباشر: لا تُستدعى إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."
-                    : "لا تُستدعى هذه الأداة إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."}
-                </p>
-              </article>
-            );
-          })}
+          {collections.map((entry) =>
+            entry.kind === "tool" ? renderToolCard(entry.tool) : renderExternalGroup(entry.group),
+          )}
         </div>
 
         <section className="info-section">

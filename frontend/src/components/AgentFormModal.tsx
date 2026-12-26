@@ -1,8 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   Calculator,
+  ChevronDown,
   Database,
   FileText,
+  Globe,
   Info,
   KeyRound,
   Loader2,
@@ -25,6 +27,13 @@ import type {
 } from "../types";
 import { api, ApiError } from "../lib/api";
 import { agentColorVars, formatNumber, toolTitle } from "../lib/format";
+import {
+  groupToolCollections,
+  isExternalTool,
+  safeDomId,
+  toolCountLabel,
+  type ExternalToolGroup,
+} from "../lib/tools";
 import {
   AGENT_COLOR_OPTIONS,
   AGENT_ICON_OPTIONS,
@@ -146,7 +155,13 @@ export function AgentFormModal({
   const [form, setForm] = useState<AgentPayload>(EMPTY_FORM);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [openToolGroups, setOpenToolGroups] = useState<Record<string, boolean>>({});
   const isEdit = Boolean(agent);
+
+  useEffect(() => {
+    if (!open) return;
+    setOpenToolGroups({});
+  }, [open, agent?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -294,6 +309,101 @@ export function AgentFormModal({
     } finally {
       setSaving(false);
     }
+  };
+
+  const toolCollections = groupToolCollections(tools);
+
+  const toggleToolGroup = (key: string) => {
+    setOpenToolGroups((previous) => ({ ...previous, [key]: !previous[key] }));
+  };
+
+  const renderToolOption = (tool: ToolInfo) => {
+    const isExternal = isExternalTool(tool);
+    const Icon = TOOL_ICONS[tool.name] ?? (isExternal ? Plug : Wrench);
+    const checked = form.tools.includes(tool.name);
+    return (
+      <button
+        key={tool.name}
+        type="button"
+        role="checkbox"
+        aria-checked={checked}
+        className={`tool-option ${checked ? "is-checked" : ""}`}
+        onClick={() => toggleTool(tool.name)}
+      >
+        <span className="tool-option-icon">
+          <Icon size={19} />
+        </span>
+        <span className="tool-option-body">
+          <span className="tool-option-title">
+            {tool.title_ar}
+            <code dir="ltr">{tool.name}</code>
+          </span>
+          <span className="tool-option-desc">{tool.description_ar}</span>
+          <span className="tool-option-meta">
+            <ShieldCheck size={13} /> {tool.permission_ar}
+          </span>
+          {isExternal && (
+            <span className={`tool-option-source ${tool.requires_approval ? "is-approval" : ""}`}>
+              <Plug size={12} />
+              {tool.source === "mcp" ? "MCP" : "REST"}
+              {tool.integration_name ? ` · ${tool.integration_name}` : ""}
+              {tool.requires_approval
+                ? " · تتطلب موافقة بشرية قبل كل استدعاء"
+                : " · تنفيذ مباشر"}
+            </span>
+          )}
+        </span>
+        <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
+          {checked && <span />}
+        </span>
+      </button>
+    );
+  };
+
+  const renderToolGroup = (group: ExternalToolGroup) => {
+    const open = Boolean(openToolGroups[group.key]);
+    const selectedCount = group.tools.filter((tool) => form.tools.includes(tool.name)).length;
+    const GroupIcon = group.kind === "rest" ? Globe : Plug;
+    const kindLabel = group.kind === "rest" ? "REST" : "MCP";
+    const bodyId = safeDomId("agent-tool-group", group.key);
+    return (
+      <div key={group.key} className={`tool-option-group kind-${group.kind} ${open ? "is-open" : ""}`}>
+        <button
+          type="button"
+          className="tool-option-group-toggle"
+          onClick={() => toggleToolGroup(group.key)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+        >
+          <span className="tool-option-group-icon">
+            <GroupIcon size={19} />
+          </span>
+          <span className="tool-option-group-copy">
+            <span className="tool-option-group-title">
+              {group.title}
+              <span className="tool-option-group-kind">{kindLabel}</span>
+            </span>
+            <span className={`tool-option-group-meta ${selectedCount > 0 ? "has-active" : ""}`}>
+              <span>{toolCountLabel(group.tools.length)}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {selectedCount > 0
+                  ? `${formatNumber(selectedCount)} مفعّلة`
+                  : "لم يُفعّل منها شيء"}
+              </span>
+            </span>
+          </span>
+          <span className="tool-option-group-chevron" aria-hidden="true">
+            <ChevronDown size={17} />
+          </span>
+        </button>
+        {open && (
+          <div id={bodyId} className="tool-option-group-list">
+            {group.tools.map(renderToolOption)}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -553,51 +663,9 @@ export function AgentFormModal({
               </div>
             </div>
             <div className="tool-options">
-              {tools.map((tool) => {
-                const isExternal =
-                  tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id);
-                const Icon = TOOL_ICONS[tool.name] ?? (isExternal ? Plug : Wrench);
-                const checked = form.tools.includes(tool.name);
-                return (
-                  <button
-                    key={tool.name}
-                    type="button"
-                    role="checkbox"
-                    aria-checked={checked}
-                    className={`tool-option ${checked ? "is-checked" : ""}`}
-                    onClick={() => toggleTool(tool.name)}
-                  >
-                    <span className="tool-option-icon">
-                      <Icon size={19} />
-                    </span>
-                    <span className="tool-option-body">
-                      <span className="tool-option-title">
-                        {tool.title_ar}
-                        <code dir="ltr">{tool.name}</code>
-                      </span>
-                      <span className="tool-option-desc">{tool.description_ar}</span>
-                      <span className="tool-option-meta">
-                        <ShieldCheck size={13} /> {tool.permission_ar}
-                      </span>
-                      {isExternal && (
-                        <span
-                          className={`tool-option-source ${tool.requires_approval ? "is-approval" : ""}`}
-                        >
-                          <Plug size={12} />
-                          {tool.source === "mcp" ? "MCP" : "REST"}
-                          {tool.integration_name ? ` · ${tool.integration_name}` : ""}
-                          {tool.requires_approval
-                            ? " · تتطلب موافقة بشرية قبل كل استدعاء"
-                            : " · تنفيذ مباشر"}
-                        </span>
-                      )}
-                    </span>
-                    <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
-                      {checked && <span />}
-                    </span>
-                  </button>
-                );
-              })}
+              {toolCollections.map((entry) =>
+                entry.kind === "tool" ? renderToolOption(entry.tool) : renderToolGroup(entry.group),
+              )}
             </div>
             {tools.length === 0 && <p className="empty-note">لم تُسجَّل أدوات بعد.</p>}
             {form.tools.length === 0 && (
