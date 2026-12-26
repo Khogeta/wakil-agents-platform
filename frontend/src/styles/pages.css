@@ -3567,6 +3567,65 @@ input[type="range"]::-moz-range-thumb {
   gap: 6px 8px;
 }
 
+.integration-tools-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+}
+
+.integration-tools-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.integration-tools-hint {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--int-color);
+  white-space: nowrap;
+}
+
+.integration-tools-toggle:hover .integration-tools-hint {
+  text-decoration: underline;
+}
+
+.integration-tools-chevron {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  color: var(--int-color);
+  background: rgba(255, 255, 255, 0.8);
+  border: 1px solid var(--line);
+  transition:
+    color 0.15s ease,
+    background 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.integration-tools-chevron svg {
+  transition: transform 0.18s ease;
+}
+
+.integration-tools.is-open .integration-tools-chevron {
+  color: #fff;
+  background: var(--int-color);
+  border-color: transparent;
+}
+
+.integration-tools.is-open .integration-tools-chevron svg {
+  transform: rotate(180deg);
+}
+
 .integration-tested-at {
   display: inline-flex;
   align-items: center;
@@ -3582,6 +3641,7 @@ input[type="range"]::-moz-range-thumb {
   margin: 0;
   padding: 0;
   list-style: none;
+  animation: fadeUp 0.2s ease both;
 }
 
 .integration-tool-row {

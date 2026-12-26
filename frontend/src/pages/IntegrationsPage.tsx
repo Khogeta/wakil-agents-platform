@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Eye,
   EyeOff,
@@ -39,6 +40,7 @@ import {
   prettyJson,
   relativeTime,
 } from "../lib/format";
+import { safeDomId } from "../lib/tools";
 
 type Notify = (message: string, tone?: "success" | "error" | "info") => void;
 
@@ -196,12 +198,18 @@ function IntegrationCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [testResult, setTestResult] = useState<IntegrationTestResult | null>(null);
   const [error, setError] = useState("");
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   const isMcp = integration.kind === "mcp";
   const busy = testing || toggling || deleting;
   const statusConnected = integration.enabled && integration.last_status === "connected";
   const statusError = integration.enabled && integration.last_status === "error";
   const tone = isMcp ? "violet" : "amber";
+  const toolsListId = safeDomId("integration-tools", integration.id);
+  const toolsTitle = isMcp
+    ? `أدوات الخادم المكتشفة (${formatNumber(integration.tools_count)})`
+    : "أداة REST المسجّلة";
+  const hasTools = integration.tools.length > 0;
 
   const test = async () => {
     setTesting(true);
@@ -339,40 +347,60 @@ function IntegrationCard({
         </div>
       )}
 
-      <div className="integration-tools">
+      <div className={`integration-tools ${toolsOpen ? "is-open" : ""}`}>
         <div className="integration-tools-head">
-          <span className="integration-label">
-            {isMcp ? `أدوات الخادم المكتشفة (${integration.tools_count})` : "أداة REST المسجّلة"}
-          </span>
+          {hasTools ? (
+            <button
+              type="button"
+              className="integration-tools-toggle"
+              onClick={() => setToolsOpen((previous) => !previous)}
+              aria-expanded={toolsOpen}
+              aria-controls={toolsListId}
+            >
+              <span className="integration-tools-title">
+                <span className="integration-label">{toolsTitle}</span>
+                <span className="integration-tools-hint">
+                  {toolsOpen ? "إخفاء الأدوات" : "عرض الأدوات"}
+                </span>
+              </span>
+              <span className="integration-tools-chevron" aria-hidden="true">
+                <ChevronDown size={16} />
+              </span>
+            </button>
+          ) : (
+            <span className="integration-label">{toolsTitle}</span>
+          )}
           {integration.last_tested_at && (
             <span className="integration-tested-at" title={formatDateTime(integration.last_tested_at)}>
               <Clock size={12} /> آخر اختبار {relativeTime(integration.last_tested_at)}
             </span>
           )}
         </div>
-        {integration.tools.length > 0 ? (
-          <ul className="integration-tool-list">
-            {integration.tools.map((tool) => (
-              <li key={tool.runtime_name} className="integration-tool-row">
-                <div className="integration-tool-main">
-                  <strong>{tool.name}</strong>
-                  <code dir="ltr">{tool.runtime_name}</code>
-                </div>
-                <p>{tool.description || "دون وصف من الخدمة الخارجية."}</p>
-                <span className={`integration-tool-flag ${tool.requires_approval ? "is-approval" : ""}`}>
-                  {tool.requires_approval ? (
-                    <>
-                      <ShieldCheck size={12} /> بموافقة بشرية قبل كل استدعاء
-                    </>
-                  ) : (
-                    <>
-                      <PlugZap size={12} /> تنفيذ مباشر
-                    </>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
+        {hasTools ? (
+          toolsOpen && (
+            <ul id={toolsListId} className="integration-tool-list">
+              {integration.tools.map((tool) => (
+                <li key={tool.runtime_name} className="integration-tool-row">
+                  <div className="integration-tool-main">
+                    <strong>{tool.name}</strong>
+                    <code dir="ltr">{tool.runtime_name}</code>
+                  </div>
+                  <p>{tool.description || "دون وصف من الخدمة الخارجية."}</p>
+                  <span className={`integration-tool-flag ${tool.requires_approval ? "is-approval" : ""}`}>
+                    {tool.requires_approval ? (
+                      <>
+                        <ShieldCheck size={12} /> بموافقة بشرية قبل كل استدعاء
+                      </>
+                    ) : (
+                      <>
+                        <PlugZap size={12} /> تنفيذ مباشر
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )
         ) : (
           <p className="integration-no-tools">
             {isMcp

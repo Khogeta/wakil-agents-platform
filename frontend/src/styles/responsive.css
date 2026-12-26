@@ -598,6 +598,19 @@
   .approval-head {
     flex-wrap: wrap;
   }
+
+  .integration-tools-toggle {
+    align-items: flex-start;
+  }
+
+  .integration-tools-chevron {
+    width: 26px;
+    height: 26px;
+  }
+
+  .integration-tools-head .integration-tested-at {
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 700px) {
