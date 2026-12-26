@@ -4,6 +4,7 @@ import {
   History,
   Layers3,
   MessageSquareText,
+  Plug,
   Plus,
   PlugZap,
   Puzzle,
@@ -21,6 +22,8 @@ interface SidebarProps {
   recentRuns: Run[];
   skillCount: number;
   providerReadyCount: number;
+  toolCount: number;
+  integrationCount: number;
   open: boolean;
   onClose: () => void;
   onNavigate: (name: RouteName) => void;
@@ -32,6 +35,7 @@ const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: strin
   { name: "chat", label: "المحادثة", icon: MessageSquareText, hint: "شغّل الوكلاء وتحدّث معهم" },
   { name: "agents", label: "الوكلاء", icon: Bot, hint: "أنشئ الوكلاء وعدّل إعداداتهم" },
   { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
+  { name: "integrations", label: "التكاملات", icon: Plug, hint: "اربط أدوات خارجية عبر MCP و REST مع موافقة بشرية للعمليات الحساسة" },
   { name: "history", label: "سجل التنفيذ", icon: History, hint: "تتبّع الأثر والأداء والتكلفة" },
   { name: "tools", label: "الأدوات", icon: Wrench, hint: "استعرض سجل الأدوات وصلاحياتها" },
   { name: "providers", label: "المزوّدون", icon: PlugZap, hint: "أدخل مفاتيح API واضبط نماذج Ollama وLM Studio المحلية" },
@@ -44,6 +48,8 @@ export function Sidebar({
   recentRuns,
   skillCount,
   providerReadyCount,
+  toolCount,
+  integrationCount,
   open,
   onClose,
   onNavigate,
@@ -88,10 +94,12 @@ export function Sidebar({
                 : item.name === "skills"
                   ? skillCount
                   : item.name === "tools"
-                    ? 3
-                    : item.name === "providers"
-                      ? providerReadyCount
-                      : null;
+                    ? toolCount
+                    : item.name === "integrations"
+                      ? integrationCount
+                      : item.name === "providers"
+                        ? providerReadyCount
+                        : null;
           return (
             <button
               key={item.name}
@@ -153,17 +161,18 @@ export function Sidebar({
               <Layers3 size={16} />
             </span>
             <div>
-              <strong>المرحلتان الأولى والثانية مفعّلتان</strong>
-              <small>المحرّك الأساسي والمهارات وسجل الأدوات</small>
+              <strong>المراحل الثلاث الأولى مفعّلة</strong>
+              <small>المحرّك والمهارات وتكاملات MCP و REST بموافقة بشرية</small>
             </div>
           </div>
           <p>
-            محرّك تنفيذ مبني على <bdi>LangGraph</bdi> (محرّك تدفّق عمل الوكلاء)، وثلاث أدوات
-            أصلية، ومهارات قابلة لإعادة الاستخدام تُحمَّل من ملفات منظمة بعد فحص الصلاحيات.
+            محرّك تنفيذ مبني على <bdi>LangGraph</bdi> (محرّك تدفّق عمل الوكلاء)، وأدوات أصلية
+            وأدوات خارجية عبر <bdi>MCP</bdi> و<bdi>REST</bdi> مع إيقاف التنفيذ الحساس حتى
+            موافقتك، ومهارات قابلة لإعادة الاستخدام.
           </p>
-          <div className="phase-progress" aria-label="التقدّم في مراحل المنصة: مرحلتان من ست">
+          <div className="phase-progress" aria-label="التقدّم في مراحل المنصة: ثلاث مراحل من ست">
             {[0, 1, 2, 3, 4, 5].map((step) => (
-              <span key={step} className={step <= 1 ? "is-done" : ""} />
+              <span key={step} className={step <= 2 ? "is-done" : ""} />
             ))}
           </div>
         </div>

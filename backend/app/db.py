@@ -82,7 +82,33 @@ CREATE TABLE IF NOT EXISTS runs (
     duration_ms INTEGER NOT NULL DEFAULT 0,
     provider TEXT NOT NULL DEFAULT 'demo',
     model TEXT NOT NULL DEFAULT 'demo-agent',
+    internal_state TEXT,
+    pending_approval TEXT,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS integrations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    kind TEXT NOT NULL,
+    endpoint TEXT NOT NULL,
+    auth_type TEXT NOT NULL DEFAULT 'none',
+    auth_header TEXT NOT NULL DEFAULT '',
+    auth_secret TEXT,
+    headers TEXT NOT NULL DEFAULT '{}',
+    rest_method TEXT NOT NULL DEFAULT 'GET',
+    tool_name TEXT NOT NULL DEFAULT '',
+    tool_description TEXT NOT NULL DEFAULT '',
+    input_schema TEXT NOT NULL DEFAULT '{}',
+    approval_required INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    tools TEXT NOT NULL DEFAULT '[]',
+    last_status TEXT NOT NULL DEFAULT 'untested',
+    last_error TEXT NOT NULL DEFAULT '',
+    last_tested_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_runs_agent_created ON runs(agent_id, created_at DESC);
@@ -101,6 +127,12 @@ def init_db() -> None:
             conn.execute(
                 "ALTER TABLE agents ADD COLUMN max_output_tokens INTEGER NOT NULL DEFAULT 0"
             )
+        # ترقية قواعد بيانات المرحلة الثانية: حالة استئناف التنفيذ وطلب الموافقة البشرية.
+        run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)").fetchall()}
+        if "internal_state" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN internal_state TEXT")
+        if "pending_approval" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN pending_approval TEXT")
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

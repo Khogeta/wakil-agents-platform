@@ -7,6 +7,7 @@ import {
   Code2,
   Database,
   FileText,
+  Globe,
   Layers,
   LineChart,
   Lock,
@@ -19,11 +20,12 @@ import {
   Wrench,
 } from "lucide-react";
 import type { ToolInfo } from "../types";
-import { prettyJson } from "../lib/format";
+import { integrationKindLabel, prettyJson } from "../lib/format";
 
 interface ToolsPageProps {
   tools: ToolInfo[];
   skillCount: number;
+  onManageIntegrations?: () => void;
 }
 
 const TOOL_META: Record<
@@ -51,6 +53,11 @@ const SECURITY_POINTS = [
     title: "بلا تنفيذ كود عشوائي",
     text: "الآلة الحاسبة لا تستخدم تنفيذ الأوامر أو الدوال المدمجة الخطرة، بل تحلل العبارة الحسابية إلى شجرة نحوية وتقبل عمليات محددة فقط.",
   },
+  {
+    icon: Plug,
+    title: "موافقة بشرية للعمليات الخارجية الحساسة",
+    text: "أدوات MCP و REST المعلَّمة بأنها حساسة توقف التنفيذ قبل كل استدعاء وتُحفظ حالته حتى تختار الموافقة أو الرفض. لا تُرسل أي بيانات للخدمة الخارجية قبل قرارك، ويُسجَّل القرار في أثر التنفيذ.",
+  },
 ];
 
 const ROADMAP = [
@@ -74,9 +81,9 @@ const ROADMAP = [
     number: "3",
     title: "بروتوكول MCP والتكاملات",
     icon: Plug,
-    status: "قادمة",
-    text: "ربط أدوات خارجية عبر بروتوكول سياق النماذج (MCP) وواجهات برمجية من نوع REST (نمط لتبادل البيانات عبر الويب)، مع موافقة بشرية للعمليات الحساسة كالإضافة والتعديل والحذف.",
-    active: false,
+    status: "مفعّلة الآن",
+    text: "ربط أدوات خارجية عبر بروتوكول سياق النماذج (MCP) وواجهات REST، مع اكتشاف أدوات خادم MCP واختبار الاتصال، وتخزين الأسرار مقنّعة محلياً، وموافقة بشرية إلزامية للعمليات الحساسة كالإضافة والتعديل والحذف.",
+    active: true,
   },
   {
     number: "4",
@@ -104,8 +111,11 @@ const ROADMAP = [
   },
 ];
 
-export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
+export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
+  const externalTools = tools.filter(
+    (tool) => tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id),
+  );
 
   return (
     <div className="page-scroll">
@@ -116,13 +126,28 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
             <h1>سجل الأدوات</h1>
             <p>
               الأدوات هي الجسور بين الوكيل والعالم الخارجي. كل أداة هنا مسجّلة بمخطط صريح
-              للمدخلات وصلاحيات محددة، ولا يستطيع أي وكيل استدعاءها إلا إذا كانت مفعّلة في إعداداته.
+              للمدخلات وصلاحيات محددة، سواء كانت أداة أصلية داخلية أو أداة خارجية عبر MCP أو REST،
+              ولا يستطيع أي وكيل استدعاءها إلا إذا كانت مفعّلة في إعداداته.
             </p>
           </div>
           <div className="page-actions">
+            {onManageIntegrations && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                onClick={onManageIntegrations}
+              >
+                <Plug size={15} /> إدارة التكاملات
+              </button>
+            )}
             <span className="summary-chip is-static">
-              <Wrench size={15} /> {tools.length} أدوات أصلية مسجّلة
+              <Wrench size={15} /> {tools.length} أدوات مسجّلة
             </span>
+            {externalTools.length > 0 && (
+              <span className="summary-chip is-static">
+                <Plug size={15} /> {externalTools.length} أدوات خارجية
+              </span>
+            )}
             <span className="summary-chip is-static">
               <Puzzle size={15} /> {skillCount} مهارات محمّلة من الملفات
             </span>
@@ -131,9 +156,19 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
 
         <div className="tools-grid">
           {tools.map((tool) => {
-            const meta = TOOL_META[tool.name] ?? { icon: Wrench, tone: "teal", step: "أداة مسجّلة" };
+            const isExternal =
+              tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id);
+            const externalSpec = tool.source === "mcp" || tool.source === "rest" ? tool.source : "rest";
+            const meta = isExternal
+              ? {
+                  icon: externalSpec === "mcp" ? Plug : Globe,
+                  tone: externalSpec === "mcp" ? "violet" : "amber",
+                  step: `أداة خارجية عبر ${integrationKindLabel(externalSpec)}`,
+                }
+              : TOOL_META[tool.name] ?? { icon: Wrench, tone: "teal", step: "أداة مسجّلة" };
             const Icon = meta.icon;
             const open = Boolean(openSchemas[tool.name]);
+            const needsApproval = Boolean(tool.requires_approval);
             return (
               <article key={tool.name} className={`tool-card tone-${meta.tone}`}>
                 <div className="tool-card-head">
@@ -144,15 +179,27 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
                     <h2>{tool.title_ar}</h2>
                     <code dir="ltr">{tool.name}</code>
                   </div>
-                  <span className="ready-pill is-ready">
-                    <i />
-                    جاهزة
-                  </span>
+                  {needsApproval ? (
+                    <span className="ready-pill is-warn">
+                      <ShieldCheck size={12} />
+                      بموافقة بشرية
+                    </span>
+                  ) : (
+                    <span className="ready-pill is-ready">
+                      <i />
+                      جاهزة
+                    </span>
+                  )}
                 </div>
 
                 <div className="tool-tags">
                   <span className="tool-tag">{tool.category_ar}</span>
                   <span className="tool-tag is-soft">{meta.step}</span>
+                  {isExternal && tool.integration_name && (
+                    <span className="tool-tag is-soft">
+                      التكامل: {tool.integration_name}
+                    </span>
+                  )}
                 </div>
 
                 <p className="tool-desc">{tool.description_ar}</p>
@@ -198,7 +245,11 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
 
                 <p className="tool-card-foot">
                   <Sparkles size={13} />
-                  لا تُستدعى هذه الأداة إلا إذا فعّلها الوكيل من صفحة «الوكلاء».
+                  {isExternal
+                    ? needsApproval
+                      ? "أداة خارجية حساسة: لا تُستدعى إلا إذا فعّلها الوكيل، ويتوقف التنفيذ لطلب موافقتك قبل كل استدعاء."
+                      : "أداة خارجية مفعّلة للتنفيذ المباشر: لا تُستدعى إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."
+                    : "لا تُستدعى هذه الأداة إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."}
                 </p>
               </article>
             );
@@ -211,7 +262,7 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
               <ShieldCheck size={20} />
             </span>
             <div>
-              <h2>ضوابط الأمان في المرحلة الأولى</h2>
+              <h2>ضوابط الأمان عبر المراحل</h2>
               <p>الأمن جزء من تصميم الأدوات نفسها، لا إضافة لاحقة عليها.</p>
             </div>
           </div>
@@ -239,7 +290,7 @@ export function ToolsPage({ tools, skillCount }: ToolsPageProps) {
             <div>
               <h2>خارطة الطريق: من المحرّك الأساسي إلى منصة متكاملة</h2>
               <p>
-                المرحلتان الأولى والثانية مفعّلتان بالكامل في هذه النسخة. كل مرحلة تالية تضيف قدرة
+                المراحل الثلاث الأولى مفعّلة بالكامل في هذه النسخة. كل مرحلة تالية تضيف قدرة
                 جديدة فوق الأساس نفسه دون إعادة بناء المنصة.
               </p>
             </div>

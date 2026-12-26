@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .db import get_db
-from .schemas import AgentCreate, AgentOut, AgentUpdate, RunOut, StatsOut
+from .schemas import AgentCreate, AgentOut, AgentUpdate, PendingApprovalOut, RunOut, StatsOut
 
 
 def now_iso() -> str:
@@ -45,6 +45,15 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         and bool(step["meta"].get("truncated"))
         for step in steps
     )
+    pending_approval: PendingApprovalOut | None = None
+    raw_pending = row["pending_approval"] if "pending_approval" in row.keys() else None
+    if raw_pending:
+        try:
+            parsed_pending = json.loads(raw_pending)
+        except (TypeError, ValueError):
+            parsed_pending = None
+        if isinstance(parsed_pending, dict):
+            pending_approval = PendingApprovalOut(**parsed_pending)
     return RunOut(
         id=row["id"],
         agent_id=row["agent_id"],
@@ -63,6 +72,7 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         provider=row["provider"],
         model=row["model"],
         output_truncated=output_truncated,
+        pending_approval=pending_approval,
         created_at=row["created_at"],
     )
 
@@ -171,9 +181,15 @@ def delete_agent(agent_id: str) -> bool:
 _RUN_SELECT = """
 SELECT id, agent_id, agent_name, task, status, final_output, error, steps,
        llm_calls, tool_calls, input_tokens, output_tokens, cost_usd, duration_ms,
-       provider, model, created_at
+       provider, model, internal_state, pending_approval, created_at
 FROM runs
 """
+
+
+def _encode_optional_json(value: dict[str, Any] | None) -> str | None:
+    if value is None:
+        return None
+    return json.dumps(value, ensure_ascii=False, default=str)
 
 
 def create_run(
@@ -190,6 +206,8 @@ def create_run(
     output_tokens: int,
     cost_usd: float,
     duration_ms: int,
+    pending_approval: dict[str, Any] | None = None,
+    internal_state: dict[str, Any] | None = None,
     created_at: str | None = None,
 ) -> RunOut:
     snapshot = agent.model_dump(
@@ -205,8 +223,8 @@ def create_run(
             INSERT INTO runs (
                 agent_id, agent_name, agent_snapshot, task, status, final_output, error,
                 steps, llm_calls, tool_calls, input_tokens, output_tokens, cost_usd,
-                duration_ms, provider, model, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                duration_ms, provider, model, internal_state, pending_approval, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 agent.id,
@@ -225,6 +243,8 @@ def create_run(
                 duration_ms,
                 agent.provider,
                 agent.model,
+                _encode_optional_json(internal_state),
+                _encode_optional_json(pending_approval),
                 created_at or now_iso(),
             ),
         )
@@ -232,6 +252,70 @@ def create_run(
     run = get_run(run_id)
     assert run is not None
     return run
+
+
+def get_run_state(run_id: int) -> tuple[RunOut, dict[str, Any] | None] | None:
+    """يعيد التنفيذ مع حالته الداخلية المحفوظة لاستئنافه بعد الموافقة البشرية."""
+    with get_db() as conn:
+        row = conn.execute(_RUN_SELECT + " WHERE id = ?", (run_id,)).fetchone()
+    if row is None:
+        return None
+    raw_state = row["internal_state"]
+    state: dict[str, Any] | None = None
+    if raw_state:
+        try:
+            parsed = json.loads(raw_state)
+        except (TypeError, ValueError):
+            parsed = None
+        if isinstance(parsed, dict):
+            state = parsed
+    return _run_from_row(row), state
+
+
+def update_run_state(
+    run_id: int,
+    *,
+    status: str,
+    final_output: str,
+    error: str | None,
+    steps: list[dict[str, Any]],
+    llm_calls: int,
+    tool_calls: int,
+    input_tokens: int,
+    output_tokens: int,
+    cost_usd: float,
+    duration_ms: int,
+    pending_approval: dict[str, Any] | None,
+    internal_state: dict[str, Any] | None,
+) -> RunOut | None:
+    with get_db() as conn:
+        cursor = conn.execute(
+            """
+            UPDATE runs SET
+                status = ?, final_output = ?, error = ?, steps = ?,
+                llm_calls = ?, tool_calls = ?, input_tokens = ?, output_tokens = ?,
+                cost_usd = ?, duration_ms = ?, pending_approval = ?, internal_state = ?
+            WHERE id = ?
+            """,
+            (
+                status,
+                final_output,
+                error,
+                json.dumps(steps, ensure_ascii=False),
+                llm_calls,
+                tool_calls,
+                input_tokens,
+                output_tokens,
+                round(cost_usd, 8),
+                duration_ms,
+                _encode_optional_json(pending_approval),
+                _encode_optional_json(internal_state),
+                run_id,
+            ),
+        )
+        if cursor.rowcount == 0:
+            return None
+    return get_run(run_id)
 
 
 def list_runs(

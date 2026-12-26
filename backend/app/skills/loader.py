@@ -17,6 +17,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from ..config import get_settings
+from ..integrations import get_external_tool_spec, tool_exists
 from ..schemas import AgentOut, SkillBase, SkillCatalogOut, SkillLoadErrorOut, SkillOut
 from ..tools import get_registry
 
@@ -73,7 +74,6 @@ def _validation_message(exc: ValidationError) -> str:
 
 def _load_catalog(directory: Path) -> SkillCatalogOut:
     directory.mkdir(parents=True, exist_ok=True)
-    registry = get_registry()
     items: list[SkillOut] = []
     errors: list[SkillLoadErrorOut] = []
     seen: dict[str, str] = {}
@@ -119,7 +119,7 @@ def _load_catalog(directory: Path) -> SkillCatalogOut:
             errors.append(SkillLoadErrorOut(file=path.name, message=_validation_message(exc)))
             continue
 
-        unknown = [name for name in base.required_tools if not registry.has(name)]
+        unknown = [name for name in base.required_tools if not tool_exists(name)]
         if unknown:
             errors.append(
                 SkillLoadErrorOut(
@@ -195,7 +195,8 @@ def _required_tool_labels(names: list[str]) -> str:
         if registry.has(name):
             labels.append(f"{registry.get(name).title_ar} ({name})")
         else:
-            labels.append(name)
+            spec = get_external_tool_spec(name)
+            labels.append(f"{spec.title_ar} ({name})" if spec else name)
     return "، ".join(labels)
 
 

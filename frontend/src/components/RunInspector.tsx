@@ -12,6 +12,7 @@ import {
   Hash,
   ListTree,
   Puzzle,
+  ShieldCheck,
   Wrench,
   X,
   XCircle,
@@ -27,12 +28,18 @@ import {
   statusLabel,
   stepTypeLabel,
 } from "../lib/format";
+import { ApprovalCard } from "./ApprovalCard";
 
 export function StatusPill({ status, small = false }: { status: string; small?: boolean }) {
   const completed = status === "completed";
+  const awaiting = status === "awaiting_approval";
   return (
-    <span className={`status-pill ${completed ? "is-success" : "is-danger"} ${small ? "is-small" : ""}`}>
-      {completed ? <CheckCircle2 size={13} /> : <XCircle size={13} />}
+    <span
+      className={`status-pill ${completed ? "is-success" : awaiting ? "is-warn" : "is-danger"} ${
+        small ? "is-small" : ""
+      }`}
+    >
+      {completed ? <CheckCircle2 size={13} /> : awaiting ? <Clock size={13} /> : <XCircle size={13} />}
       {statusLabel(status)}
     </span>
   );
@@ -40,6 +47,7 @@ export function StatusPill({ status, small = false }: { status: string; small?: 
 
 function stepIcon(step: TraceStep): ReactNode {
   if (step.type === "tool") return <Wrench size={14} />;
+  if (step.type === "approval") return <ShieldCheck size={14} />;
   if (step.type === "final") return <CheckCircle2 size={14} />;
   if (step.type === "error") return <AlertTriangle size={14} />;
   return <Brain size={14} />;
@@ -63,7 +71,7 @@ function TraceStepItem({
   skills: SkillInfo[];
 }) {
   const [expanded, setExpanded] = useState(false);
-  const isTool = step.type === "tool";
+  const isTool = step.type === "tool" || step.type === "approval";
   const meta = step.meta ?? {};
   const hasExpandable = isTool && (step.input !== undefined || step.output_preview);
   const mountedSkillIds = Array.isArray(meta.skills)
@@ -167,6 +175,13 @@ interface RunInspectorProps {
   loading?: boolean;
   onClose?: () => void;
   variant?: "panel" | "drawer";
+  onDecideApproval?: (
+    runId: number,
+    decision: "approve" | "reject",
+    note: string,
+  ) => void | Promise<void>;
+  approvalBusy?: boolean;
+  approvalError?: string;
 }
 
 export function RunInspector({
@@ -177,6 +192,9 @@ export function RunInspector({
   loading = false,
   onClose,
   variant = "panel",
+  onDecideApproval,
+  approvalBusy = false,
+  approvalError = "",
 }: RunInspectorProps) {
   const totalTokens = run ? run.input_tokens + run.output_tokens : 0;
   const inputShare = totalTokens ? Math.round((run!.input_tokens / totalTokens) * 100) : 0;
@@ -254,6 +272,26 @@ export function RunInspector({
                 {formatDateTime(run.created_at)}
               </div>
             </section>
+
+            {run.status === "awaiting_approval" && run.pending_approval && (
+              <ApprovalCard
+                key={`${run.id}-${run.pending_approval.tool_call_id}`}
+                approval={run.pending_approval}
+                busy={approvalBusy}
+                error={approvalError}
+                readOnly={!onDecideApproval}
+                onApprove={
+                  onDecideApproval
+                    ? (note) => onDecideApproval(run.id, "approve", note)
+                    : undefined
+                }
+                onReject={
+                  onDecideApproval
+                    ? (note) => onDecideApproval(run.id, "reject", note)
+                    : undefined
+                }
+              />
+            )}
 
             <div className="inspector-metrics">
               <div className="mini-metric">

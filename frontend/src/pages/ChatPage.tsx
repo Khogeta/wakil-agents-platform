@@ -38,6 +38,7 @@ import {
 } from "../lib/format";
 import { AgentAvatar } from "../components/AgentAvatar";
 import { AgentPicker } from "../components/AgentPicker";
+import { ApprovalCard } from "../components/ApprovalCard";
 import { BrandMark } from "../components/BrandMark";
 import { MarkdownContent } from "../components/MarkdownContent";
 import { RunInspector, StatusPill } from "../components/RunInspector";
@@ -69,6 +70,7 @@ interface ChatItem {
   color?: Agent["color"];
   pending?: boolean;
   error?: string;
+  approvalError?: string;
   createdAt: string;
 }
 
@@ -250,8 +252,10 @@ function suggestionsFor(agent: Agent | null, tools: ToolInfo[]): Suggestion[] {
 
 function RunSummaryBar({ run, onInspect }: { run: Run; onInspect: () => void }) {
   const totalTokens = run.input_tokens + run.output_tokens;
+  const tone =
+    run.status === "completed" ? "" : run.status === "awaiting_approval" ? "is-awaiting" : "is-failed";
   return (
-    <div className={`run-bar ${run.status === "completed" ? "" : "is-failed"}`}>
+    <div className={`run-bar ${tone}`}>
       <StatusPill status={run.status} small />
       <span className="run-bar-stat" title="استدعاءات الأدوات">
         <Wrench size={13} /> {formatNumber(run.tool_calls)} أدوات
@@ -408,6 +412,84 @@ export function ChatPage({
     } finally {
       setPending(false);
       window.setTimeout(() => textareaRef.current?.focus(), 0);
+    }
+  };
+
+  const decideApproval = async (item: ChatItem, decision: "approve" | "reject", note: string) => {
+    if (!item.run || pending) return;
+    const runId = item.run.id;
+    setPending(true);
+    setMessages((previous) =>
+      previous.map((entry) =>
+        entry.id === item.id ? { ...entry, pending: true, approvalError: undefined } : entry,
+      ),
+    );
+    try {
+      const run = await api.approveRun(runId, decision, note);
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.id === item.id
+            ? {
+                ...entry,
+                pending: false,
+                approvalError: undefined,
+                error: undefined,
+                run,
+                task: run.task,
+                agentName: run.agent_name,
+                provider: run.provider,
+                model: run.model,
+                createdAt: run.created_at,
+              }
+            : entry,
+        ),
+      );
+      setInspectorRun(run);
+      void onRunFinished();
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "تعذّر إرسال قرارك إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.";
+      if (error instanceof ApiError && error.status === 409) {
+        // حُسم القرار من واجهة أخرى (أو انتهت صلاحية الطلب)؛ نجلب أحدث حالة للتنفيذ.
+        try {
+          const latest = await api.run(runId);
+          setMessages((previous) =>
+            previous.map((entry) =>
+              entry.id === item.id
+                ? {
+                    ...entry,
+                    pending: false,
+                    error: undefined,
+                    approvalError:
+                      latest.status === "awaiting_approval"
+                        ? "تغيّرت حالة التنفيذ (رُبما حُسم القرار من نافذة أخرى). عُرضت أحدث حالة وطلب الموافقة الحالي."
+                        : undefined,
+                    run: latest,
+                    task: latest.task,
+                    agentName: latest.agent_name,
+                    provider: latest.provider,
+                    model: latest.model,
+                    createdAt: latest.created_at,
+                  }
+                : entry,
+            ),
+          );
+          setInspectorRun(latest);
+          void onRunFinished();
+          return;
+        } catch {
+          // إذا فشل جلب الحالة نعرض رسالة الخطأ الأصلية أدناه.
+        }
+      }
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.id === item.id ? { ...entry, pending: false, approvalError: message } : entry,
+        ),
+      );
+    } finally {
+      setPending(false);
     }
   };
 
@@ -610,7 +692,11 @@ export function ChatPage({
                               <i />
                               <i />
                             </span>
-                            <span>جارٍ تحليل المهمة واختيار الأدوات المناسبة…</span>
+                            <span>
+                              {run?.status === "awaiting_approval"
+                                ? "جارٍ إرسال قرارك واستئناف تنفيذ المهمة…"
+                                : "جارٍ تحليل المهمة واختيار الأدوات المناسبة…"}
+                            </span>
                           </div>
                         )}
 
@@ -633,7 +719,34 @@ export function ChatPage({
                           </>
                         )}
 
-                        {!item.pending && run && run.status !== "completed" && (
+                        {!item.pending && run && run.status === "awaiting_approval" && (
+                          <>
+                            {run.pending_approval ? (
+                              <ApprovalCard
+                                key={`${run.id}-${run.pending_approval.tool_call_id}`}
+                                approval={run.pending_approval}
+                                busy={pending}
+                                error={item.approvalError}
+                                onApprove={(note) => decideApproval(item, "approve", note)}
+                                onReject={(note) => decideApproval(item, "reject", note)}
+                              />
+                            ) : (
+                              <div className="run-truncated-note" role="status">
+                                <Clock size={17} />
+                                <div>
+                                  <strong>التنفيذ بانتظار موافقة بشرية</strong>
+                                  <p>سيستأنف التنفيذ تلقائياً بعد صدور قرارك من سجل التنفيذ.</p>
+                                </div>
+                              </div>
+                            )}
+                            <RunSummaryBar run={run} onInspect={() => inspect(run)} />
+                          </>
+                        )}
+
+                        {!item.pending &&
+                          run &&
+                          run.status !== "completed" &&
+                          run.status !== "awaiting_approval" && (
                           <>
                             <div className="run-error-card" role="alert">
                               <AlertCircle size={18} />

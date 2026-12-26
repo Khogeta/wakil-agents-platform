@@ -14,11 +14,13 @@ import json
 import logging
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from ..schemas import AgentOut, RunOut
+from ..integrations import execute_external_tool, external_tool_specs
+from ..schemas import AgentOut, PendingApprovalOut, RunOut
 from ..skills import resolve_agent_skills
 from ..tools import BaseTool, ToolInputError, get_registry
 from .prompts import build_system_prompt
@@ -34,6 +36,18 @@ TOOL_TITLES_FALLBACK = {
 }
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+@dataclass(frozen=True)
+class _PromptTool:
+    """وصف مختصر لأداة خارجية يُعرض للنموذج ضمن قائمة الأدوات المفعّلة."""
+
+    name: str
+    title_ar: str
+
+
 class AgentState(TypedDict, total=False):
     messages: list[dict[str, Any]]
     steps: list[dict[str, Any]]
@@ -45,6 +59,9 @@ class AgentState(TypedDict, total=False):
     cost_usd: float
     final_answer: str
     error: str | None
+    planned_calls: list[dict[str, Any]]
+    pending_approval: dict[str, Any] | None
+    approval_decisions: dict[str, dict[str, str]]
 
 
 @dataclass
@@ -59,6 +76,8 @@ class AgentExecutionResult:
     output_tokens: int = 0
     cost_usd: float = 0.0
     duration_ms: int = 0
+    pending_approval: dict[str, Any] | None = None
+    internal_state: dict[str, Any] | None = None
 
 
 def _trace(
@@ -146,18 +165,76 @@ def _tool_outcome_detail(tool: BaseTool, data: dict[str, Any]) -> str:
     return "نُفِّذت الأداة وأُعيدت نتيجتها إلى النموذج."
 
 
+def _mark_approval_step(
+    steps: list[dict[str, Any]],
+    call_id: str,
+    decision: str,
+    note: str,
+    title: str,
+) -> None:
+    """تحديث خطوة الانتظار المعلّقة إلى حالة الموافقة أو الرفض بعد قرار المستخدم."""
+    for step in steps:
+        if step.get("type") != "approval" or step.get("status") != "pending":
+            continue
+        meta = step.get("meta") if isinstance(step.get("meta"), dict) else {}
+        if meta.get("tool_call_id") != call_id:
+            continue
+        approved = decision == "approve"
+        step["status"] = "success" if approved else "error"
+        action = "وافق المستخدم على تنفيذ" if approved else "رفض المستخدم تنفيذ"
+        step["detail"] = f"{action} الأداة الخارجية «{title}»." + (
+            f" ملاحظة المستخدم: {note}" if note else ""
+        )
+        meta["approval"] = "approved" if approved else "rejected"
+        if note:
+            meta["note"] = note
+        step["meta"] = meta
+        return
+
+
+def _pending_approval_model(pending: dict[str, Any]) -> PendingApprovalOut:
+    return PendingApprovalOut(
+        tool_call_id=str(pending.get("tool_call_id") or ""),
+        tool_name=str(pending.get("tool_name") or ""),
+        tool_title=str(pending.get("tool_title") or ""),
+        integration_id=str(pending.get("integration_id") or ""),
+        integration_name=str(pending.get("integration_name") or ""),
+        integration_kind=str(pending.get("integration_kind") or ""),
+        arguments=pending.get("arguments") if isinstance(pending.get("arguments"), dict) else {},
+        reason=str(pending.get("reason") or ""),
+        requested_at=str(pending.get("requested_at") or ""),
+    )
+
+
 async def execute_agent(
     agent: AgentOut,
     task: str,
     *,
     memory_runs: list[RunOut] | None = None,
+    resume_state: dict[str, Any] | None = None,
+    approval_decisions: dict[str, dict[str, Any]] | None = None,
+    elapsed_offset_ms: int = 0,
 ) -> AgentExecutionResult:
-    """ينفّذ مهمة واحدة عبر مخطط LangGraph ويعيد نتيجة كاملة قابلة للتخزين والعرض."""
-    started_total = time.perf_counter()
+    """ينفّذ مهمة واحدة عبر مخطط LangGraph ويعيد نتيجة كاملة قابلة للتخزين والعرض.
+
+    عندما يطلب النموذج أداة خارجية تتطلب موافقة بشرية يتوقف التنفيذ ويعيد حالة
+    داخلية قابلة للحفظ، ثم يُستأنف لاحقاً عبر `resume_state` وقرار المستخدم.
+    """
+    started_total = time.perf_counter() - max(0, int(elapsed_offset_ms)) / 1000.0
     registry = get_registry()
     tools: list[BaseTool] = registry.resolve(agent.tools)
     tool_map: dict[str, BaseTool] = {tool.name: tool for tool in tools}
-    tool_schemas = registry.openai_schemas(agent.tools)
+    all_external = {spec.runtime_name: spec for spec in external_tool_specs(enabled_only=True)}
+    external_map = {
+        name: all_external[name] for name in agent.tools if name in all_external
+    }
+    tool_schemas: list[dict[str, Any]] = []
+    for name in agent.tools:
+        if name in tool_map:
+            tool_schemas.append(tool_map[name].openai_schema())
+        elif name in external_map:
+            tool_schemas.append(external_map[name].openai_schema())
+    prompt_tools: list[Any] = [*tools, *(_PromptTool(spec.runtime_name, spec.title_ar) for spec in external_map.values())]
     output_limit = output_token_limit(agent.provider, agent.model, agent.max_output_tokens)
 
     try:
@@ -185,7 +262,7 @@ async def execute_agent(
         logger.warning("Skipped skills for agent %s: %s", agent.id, skipped_skills)
     system_prompt = build_system_prompt(
         agent,
-        tools,
+        prompt_tools,
         _memory_block(memory_runs or [], agent),
         skills=mounted_skills,
     )
@@ -284,16 +361,27 @@ async def execute_agent(
                     )
                 )
                 return {**updates, "error": message, "steps": steps}
-            serialized_calls = [
-                {"id": call.id, "name": call.name, "arguments": call.arguments}
-                for call in response.tool_calls
-            ]
+            serialized_calls = []
+            for index, call in enumerate(response.tool_calls):
+                call_id = str(call.id or "").strip() or (
+                    f"call_{state.get('llm_calls', 0) + 1}_{index}"
+                )
+                serialized_calls.append(
+                    {"id": call_id, "name": call.name, "arguments": call.arguments}
+                )
             assistant_message = {
                 "role": "assistant",
                 "content": response.content or "",
                 "tool_calls": serialized_calls,
             }
-            names = [tool_map[c.name].title_ar if c.name in tool_map else c.name for c in response.tool_calls]
+            names = []
+            for call in response.tool_calls:
+                if call.name in tool_map:
+                    names.append(tool_map[call.name].title_ar)
+                elif call.name in external_map:
+                    names.append(external_map[call.name].title_ar)
+                else:
+                    names.append(call.name)
             titles_text = "، ".join(dict.fromkeys(names))
             steps.append(
                 _trace(
@@ -310,6 +398,7 @@ async def execute_agent(
                 **updates,
                 "messages": [*state["messages"], assistant_message],
                 "steps": steps,
+                "planned_calls": serialized_calls,
             }
 
         content = (response.content or "").strip()
@@ -361,34 +450,154 @@ async def execute_agent(
             "messages": [*state["messages"], {"role": "assistant", "content": content}],
             "steps": steps,
             "final_answer": content,
+            "planned_calls": [],
         }
 
     async def act_node(state: AgentState) -> AgentState:
-        assistant_message = state["messages"][-1]
-        planned_calls = assistant_message.get("tool_calls") or []
-        new_messages: list[dict[str, Any]] = []
+        planned = [dict(call) for call in (state.get("planned_calls") or [])]
+        messages = list(state.get("messages", []))
         steps = list(state.get("steps", []))
         tool_calls_total = state.get("tool_calls", 0)
+        tool_rounds = state.get("tool_rounds", 0)
+        decisions = dict(state.get("approval_decisions") or {})
 
-        for call in planned_calls:
+        while planned:
+            call = planned[0]
             started = time.perf_counter()
+            call_id = str(call.get("id") or "")
             name = str(call.get("name") or "")
             arguments = call.get("arguments") if isinstance(call.get("arguments"), dict) else {}
             tool = tool_map.get(name)
-            title = tool.title_ar if tool else TOOL_TITLES_FALLBACK.get(name, "أداة غير معروفة")
+            spec = None if tool is not None else external_map.get(name)
+            if tool is not None:
+                title = tool.title_ar
+            elif spec is not None:
+                title = spec.title_ar
+            else:
+                title = TOOL_TITLES_FALLBACK.get(name, "أداة غير معروفة")
+
+            approval_meta: dict[str, Any] = {}
+            if spec is not None and spec.requires_approval:
+                decision_entry = decisions.pop(call_id, None)
+                if decision_entry is None:
+                    kind_label = "MCP" if spec.integration_kind == "mcp" else "REST"
+                    pending = {
+                        "tool_call_id": call_id,
+                        "tool_name": name,
+                        "tool_title": spec.title_ar,
+                        "integration_id": spec.integration_id,
+                        "integration_name": spec.integration_name,
+                        "integration_kind": spec.integration_kind,
+                        "arguments": arguments,
+                        "reason": (
+                            f"الأداة «{spec.title_ar}» عملية خارجية عبر {kind_label} "
+                            "وتتطلب موافقتك قبل التنفيذ لأنها قد تُنشئ بيانات أو تعدّلها أو تحذفها."
+                        ),
+                        "requested_at": _now_iso(),
+                    }
+                    steps.append(
+                        _trace(
+                            kind="approval",
+                            title="بانتظار موافقة المستخدم",
+                            detail=(
+                                f"توقّف التنفيذ قبل استدعاء الأداة الخارجية «{spec.title_ar}» "
+                                f"({spec.integration_name}) بانتظار موافقة بشرية."
+                            ),
+                            status="pending",
+                            duration_ms=0,
+                            step_index=len(steps),
+                            tool=name,
+                            input_data=arguments,
+                            meta={
+                                "tool_call_id": call_id,
+                                "integration_id": spec.integration_id,
+                                "integration_name": spec.integration_name,
+                                "integration_kind": spec.integration_kind,
+                                "approval": "pending",
+                            },
+                        )
+                    )
+                    return {
+                        "messages": messages,
+                        "steps": steps,
+                        "tool_calls": tool_calls_total,
+                        "tool_rounds": tool_rounds,
+                        "planned_calls": planned,
+                        "pending_approval": pending,
+                        "approval_decisions": decisions,
+                    }
+
+                decision = str(decision_entry.get("decision") or "")
+                note = str(decision_entry.get("note") or "").strip()
+                _mark_approval_step(steps, call_id, decision, note, spec.title_ar)
+                if decision != "approve":
+                    error = (
+                        f"رفض المستخدم تنفيذ الأداة الخارجية «{spec.title_ar}»."
+                        + (f" ملاحظة المستخدم: {note}" if note else "")
+                    )
+                    elapsed = int((time.perf_counter() - started) * 1000)
+                    content = json.dumps(
+                        {"ok": False, "error": error}, ensure_ascii=False, default=str
+                    )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "name": name,
+                            "content": content,
+                        }
+                    )
+                    tool_calls_total += 1
+                    steps.append(
+                        _trace(
+                            kind="tool",
+                            title=title,
+                            detail=error,
+                            status="error",
+                            duration_ms=elapsed,
+                            step_index=len(steps),
+                            tool=name or "unknown",
+                            input_data=arguments,
+                            output_preview=_clip(content, 800),
+                            meta={
+                                "outcome": "error",
+                                "approval": "rejected",
+                                "integration_id": spec.integration_id,
+                                "integration_name": spec.integration_name,
+                                "integration_kind": spec.integration_kind,
+                                **({"note": note} if note else {}),
+                            },
+                        )
+                    )
+                    planned.pop(0)
+                    continue
+                approval_meta = {"approval": "approved", **({"note": note} if note else {})}
+            elif spec is not None:
+                approval_meta = {"approval": "not_required"}
+
             envelope: dict[str, Any]
             status = "success"
             detail: str
-            if tool is None:
+            if tool is None and spec is None:
                 error = f"الأداة «{name}» غير متاحة لهذا الوكيل أو غير مسجّلة في سجل الأدوات."
                 envelope = {"ok": False, "error": error}
                 status = "error"
                 detail = error
             else:
                 try:
-                    data = await tool.execute(arguments)
-                    envelope = {"ok": True, "data": _compact_tool_data(name, data)}
-                    detail = _tool_outcome_detail(tool, data)
+                    if tool is not None:
+                        data = await tool.execute(arguments)
+                        envelope = {"ok": True, "data": _compact_tool_data(name, data)}
+                        detail = _tool_outcome_detail(tool, data)
+                    else:
+                        assert spec is not None
+                        data = await execute_external_tool(spec, arguments)
+                        envelope = {"ok": True, "data": data}
+                        kind_label = "MCP" if spec.integration_kind == "mcp" else "REST"
+                        detail = (
+                            f"نُفِّذت الأداة الخارجية «{spec.title_ar}» عبر {kind_label} "
+                            "وأُعيدت نتيجتها إلى النموذج."
+                        )
                 except ToolInputError as exc:
                     envelope = {"ok": False, "error": exc.message}
                     status = "error"
@@ -402,15 +611,24 @@ async def execute_agent(
 
             elapsed = int((time.perf_counter() - started) * 1000)
             content = json.dumps(envelope, ensure_ascii=False, default=str)
-            new_messages.append(
+            messages.append(
                 {
                     "role": "tool",
-                    "tool_call_id": str(call.get("id") or ""),
+                    "tool_call_id": call_id,
                     "name": name,
                     "content": content,
                 }
             )
             tool_calls_total += 1
+            step_meta: dict[str, Any] = {"outcome": status, **approval_meta}
+            if spec is not None:
+                step_meta.update(
+                    {
+                        "integration_id": spec.integration_id,
+                        "integration_name": spec.integration_name,
+                        "integration_kind": spec.integration_kind,
+                    }
+                )
             steps.append(
                 _trace(
                     kind="tool",
@@ -422,31 +640,38 @@ async def execute_agent(
                     tool=name or "unknown",
                     input_data=arguments,
                     output_preview=_clip(content, 800),
-                    meta={"outcome": status},
+                    meta=step_meta,
                 )
             )
+            planned.pop(0)
 
         return {
-            "messages": [*state["messages"], *new_messages],
+            "messages": messages,
             "steps": steps,
             "tool_calls": tool_calls_total,
-            "tool_rounds": state.get("tool_rounds", 0) + 1,
+            "tool_rounds": tool_rounds + 1,
+            "planned_calls": [],
+            "pending_approval": None,
         }
 
     def route_after_reason(state: AgentState) -> str:
         if state.get("error"):
             return "end"
-        last_message = state["messages"][-1] if state.get("messages") else {}
-        if last_message.get("role") == "assistant" and last_message.get("tool_calls"):
+        if state.get("planned_calls"):
             return "act"
         return "end"
+
+    def route_after_act(state: AgentState) -> str:
+        if state.get("pending_approval"):
+            return "end"
+        return "reason"
 
     workflow = StateGraph(AgentState)
     workflow.add_node("reason", reason_node)
     workflow.add_node("act", act_node)
-    workflow.add_edge(START, "reason")
+    workflow.add_edge(START, "act" if resume_state is not None else "reason")
     workflow.add_conditional_edges("reason", route_after_reason, {"act": "act", "end": END})
-    workflow.add_edge("act", "reason")
+    workflow.add_conditional_edges("act", route_after_act, {"reason": "reason", "end": END})
     graph = workflow.compile()
 
     initial_state: AgentState = {
@@ -460,7 +685,14 @@ async def execute_agent(
         "cost_usd": 0.0,
         "final_answer": "",
         "error": None,
+        "planned_calls": [],
+        "pending_approval": None,
+        "approval_decisions": {},
     }
+    if resume_state:
+        initial_state.update(resume_state)  # type: ignore[typeddict-item]
+        initial_state["pending_approval"] = None
+        initial_state["approval_decisions"] = dict(approval_decisions or {})
 
     try:
         final_state = await graph.ainvoke(
@@ -502,8 +734,39 @@ async def execute_agent(
             tool_calls=final_state.get("tool_calls", 0),
             input_tokens=final_state.get("input_tokens", 0),
             output_tokens=final_state.get("output_tokens", 0),
-            cost_usd=final_state.get("cost_usd", 0.0),
+            cost_usd=round(final_state.get("cost_usd", 0.0), 8),
             duration_ms=elapsed_total,
+        )
+
+    pending = final_state.get("pending_approval")
+    if pending:
+        pending_model = _pending_approval_model(pending)
+        internal_state = {
+            "messages": final_state.get("messages", []),
+            "steps": steps,
+            "tool_rounds": final_state.get("tool_rounds", 0),
+            "planned_calls": final_state.get("planned_calls", []),
+            "llm_calls": final_state.get("llm_calls", 0),
+            "tool_calls": final_state.get("tool_calls", 0),
+            "input_tokens": final_state.get("input_tokens", 0),
+            "output_tokens": final_state.get("output_tokens", 0),
+            "cost_usd": final_state.get("cost_usd", 0.0),
+            "final_answer": final_state.get("final_answer", ""),
+            "error": None,
+        }
+        return AgentExecutionResult(
+            status="awaiting_approval",
+            final_output="",
+            error=None,
+            steps=steps,
+            llm_calls=final_state.get("llm_calls", 0),
+            tool_calls=final_state.get("tool_calls", 0),
+            input_tokens=final_state.get("input_tokens", 0),
+            output_tokens=final_state.get("output_tokens", 0),
+            cost_usd=round(final_state.get("cost_usd", 0.0), 8),
+            duration_ms=elapsed_total,
+            pending_approval=pending_model.model_dump(),
+            internal_state=internal_state,
         )
 
     final_answer = final_state.get("final_answer", "").strip()

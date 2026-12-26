@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
 
+from ..integrations import tool_exists
 from ..repositories import create_agent, delete_agent, get_agent, list_agents, update_agent
 from ..runtime.providers import PROVIDERS, available_models
 from ..schemas import AgentCreate, AgentOut, AgentUpdate
@@ -26,7 +27,7 @@ def _validate_config(*, provider: str, model: str, tools: list[str], skills: lis
             detail=f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». المتاح: {', '.join(models)}.",
         )
     registry = get_registry()
-    unknown = [name for name in tools if not registry.has(name)]
+    unknown = [name for name in tools if not registry.has(name) and not tool_exists(name)]
     if unknown:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

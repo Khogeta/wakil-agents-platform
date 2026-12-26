@@ -40,7 +40,7 @@ interface HistoryPageProps {
   onGoChat: () => void;
 }
 
-type StatusFilter = "all" | "completed" | "failed";
+type StatusFilter = "all" | "completed" | "failed" | "awaiting_approval";
 
 export function HistoryPage({
   agents,
@@ -66,6 +66,8 @@ export function HistoryPage({
   const [detailRun, setDetailRun] = useState<Run | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState("");
 
   useEffect(() => {
     void onRefreshCore();
@@ -99,6 +101,7 @@ export function HistoryPage({
   }, [agentFilter, statusFilter, reloadTick]);
 
   useEffect(() => {
+    setApprovalError("");
     if (runId === null) {
       setDetailRun(null);
       setDetailLoading(false);
@@ -143,6 +146,50 @@ export function HistoryPage({
   const refresh = async () => {
     setReloadTick((tick) => tick + 1);
     await onRefreshCore();
+  };
+
+  const decideApproval = async (
+    targetRunId: number,
+    decision: "approve" | "reject",
+    note: string,
+  ) => {
+    setApprovalBusy(true);
+    setApprovalError("");
+    try {
+      const updated = await api.approveRun(targetRunId, decision, note);
+      setDetailRun(updated);
+      setRuns((previous) => previous.map((run) => (run.id === updated.id ? updated : run)));
+      setReloadTick((tick) => tick + 1);
+      await onRefreshCore();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        // حُسم القرار من نافذة أخرى؛ نجلب أحدث حالة بدلاً من إبقاء البطاقة القديمة.
+        try {
+          const latest = await api.run(targetRunId);
+          setDetailRun(latest);
+          setRuns((previous) =>
+            previous.map((run) => (run.id === latest.id ? latest : run)),
+          );
+          setReloadTick((tick) => tick + 1);
+          await onRefreshCore();
+          setApprovalError(
+            latest.status === "awaiting_approval"
+              ? "تغيّرت حالة التنفيذ (رُبما حُسم القرار من نافذة أخرى). عُرضت أحدث حالة وطلب الموافقة الحالي."
+              : "",
+          );
+          return;
+        } catch {
+          // إذا فشل جلب الحالة نعرض رسالة الخطأ الأصلية أدناه.
+        }
+      }
+      setApprovalError(
+        err instanceof ApiError
+          ? err.message
+          : "تعذّر إرسال قرار الموافقة إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.",
+      );
+    } finally {
+      setApprovalBusy(false);
+    }
   };
 
   const filteredRuns = useMemo(() => {
@@ -258,6 +305,7 @@ export function HistoryPage({
                 {(
                   [
                     { key: "all", label: "الكل" },
+                    { key: "awaiting_approval", label: "بانتظار الموافقة" },
                     { key: "completed", label: "مكتمل" },
                     { key: "failed", label: "فشل" },
                   ] as { key: StatusFilter; label: string }[]
@@ -480,6 +528,9 @@ export function HistoryPage({
                 skills={skills}
                 loading={detailLoading && !detailRun}
                 onClose={onCloseRun}
+                onDecideApproval={decideApproval}
+                approvalBusy={approvalBusy}
+                approvalError={approvalError}
               />
             )}
           </aside>

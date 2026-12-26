@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw } from "lucide-react";
 import type {
   Agent,
+  Integration,
   Provider,
   RouteName,
   RouteState,
@@ -16,6 +17,7 @@ import { Sidebar } from "./components/Sidebar";
 import { CHAT_STORAGE_KEY, ChatPage } from "./pages/ChatPage";
 import { AgentsPage } from "./pages/AgentsPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
@@ -28,7 +30,15 @@ interface ToastState {
   tone: ToastTone;
 }
 
-const ROUTE_NAMES: RouteName[] = ["chat", "agents", "history", "tools", "skills", "providers"];
+const ROUTE_NAMES: RouteName[] = [
+  "chat",
+  "agents",
+  "history",
+  "tools",
+  "skills",
+  "providers",
+  "integrations",
+];
 const SELECTED_AGENT_KEY = "wakil:selected-agent";
 const EMPTY_SKILL_CATALOG: SkillCatalog = { items: [], errors: [], count: 0, loaded_at: "" };
 
@@ -54,6 +64,7 @@ function App() {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [tools, setTools] = useState<ToolInfo[]>([]);
+  const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalog>(EMPTY_SKILL_CATALOG);
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentRuns, setRecentRuns] = useState<Run[]>([]);
@@ -98,10 +109,19 @@ function App() {
     setBootLoading(true);
     setBootError("");
     try {
-      const [agentsData, providersData, toolsData, skillsData, statsData, runsData] = await Promise.all([
+      const [
+        agentsData,
+        providersData,
+        toolsData,
+        integrationsData,
+        skillsData,
+        statsData,
+        runsData,
+      ] = await Promise.all([
         api.agents(),
         api.providers(),
         api.tools(),
+        api.integrations(),
         api.skills(),
         api.stats(),
         api.runs({ limit: 5 }),
@@ -109,6 +129,7 @@ function App() {
       setAgents(agentsData);
       setProviders(providersData);
       setTools(toolsData);
+      setIntegrations(integrationsData);
       setSkillCatalog(skillsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
@@ -129,13 +150,18 @@ function App() {
 
   const refreshCore = useCallback(async () => {
     try {
-      const [agentsData, skillsData, statsData, runsData] = await Promise.all([
-        api.agents(),
-        api.skills(),
-        api.stats(),
-        api.runs({ limit: 5 }),
-      ]);
+      const [agentsData, toolsData, integrationsData, skillsData, statsData, runsData] =
+        await Promise.all([
+          api.agents(),
+          api.tools(),
+          api.integrations(),
+          api.skills(),
+          api.stats(),
+          api.runs({ limit: 5 }),
+        ]);
       setAgents(agentsData);
+      setTools(toolsData);
+      setIntegrations(integrationsData);
       setSkillCatalog(skillsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
@@ -253,6 +279,8 @@ function App() {
         recentRuns={recentRuns}
         skillCount={skillCatalog.items.length}
         providerReadyCount={providers.filter((provider) => provider.configured && !provider.is_demo).length}
+        toolCount={tools.length}
+        integrationCount={integrations.length}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         onNavigate={(name) => navigate(name)}
@@ -319,7 +347,21 @@ function App() {
             notify={notify}
           />
         )}
-        {route.name === "tools" && <ToolsPage tools={tools} skillCount={skillCatalog.items.length} />}
+        {route.name === "tools" && (
+          <ToolsPage
+            tools={tools}
+            skillCount={skillCatalog.items.length}
+            onManageIntegrations={() => navigate("integrations")}
+          />
+        )}
+        {route.name === "integrations" && (
+          <IntegrationsPage
+            integrations={integrations}
+            onRefresh={refreshCore}
+            onManageAgents={() => navigate("agents")}
+            notify={notify}
+          />
+        )}
         {route.name === "providers" && (
           <ProvidersPage
             providers={providers}

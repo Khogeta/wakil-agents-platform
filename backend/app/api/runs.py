@@ -1,4 +1,4 @@
-"""نقاط النهاية الخاصة بتنفيذ المهام وسجل التنفيذ."""
+"""نقاط النهاية الخاصة بتنفيذ المهام وسجل التنفيذ والموافقة البشرية على الأدوات الحساسة."""
 from __future__ import annotations
 
 from typing import Literal
@@ -6,8 +6,14 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..repositories import get_run, list_runs
-from ..schemas import RunCreate, RunListOut, RunOut
-from ..services import AgentNotFoundError, execute_and_record
+from ..schemas import RunApprovalIn, RunCreate, RunListOut, RunOut
+from ..services import (
+    AgentNotFoundError,
+    RunApprovalError,
+    RunNotFoundError,
+    decide_run_approval,
+    execute_and_record,
+)
 
 router = APIRouter(prefix="/api/runs", tags=["التنفيذ"])
 
@@ -23,7 +29,11 @@ async def api_create_run(payload: RunCreate) -> RunOut:
 @router.get("", response_model=RunListOut, summary="سجل التنفيذ")
 def api_list_runs(
     agent_id: str | None = Query(default=None, description="تصفية حسب الوكيل"),
-    status_filter: Literal["completed", "failed"] | None = Query(default=None, alias="status", description="تصفية حسب الحالة"),
+    status_filter: Literal["completed", "failed", "awaiting_approval"] | None = Query(
+        default=None,
+        alias="status",
+        description="تصفية حسب الحالة",
+    ),
     limit: int = Query(default=30, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> RunListOut:
@@ -37,3 +47,17 @@ def api_get_run(run_id: int) -> RunOut:
     if run is None:
         raise HTTPException(status_code=404, detail="التنفيذ المطلوب غير موجود في السجل.")
     return run
+
+
+@router.post(
+    "/{run_id}/approval",
+    response_model=RunOut,
+    summary="الموافقة على استدعاء أداة خارجية حساسة أو رفضه ثم استئناف التنفيذ",
+)
+async def api_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
+    try:
+        return await decide_run_approval(run_id, payload)
+    except RunNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=exc.message) from exc
+    except RunApprovalError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.message) from exc

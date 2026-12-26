@@ -87,15 +87,29 @@ export function toolTitle(tools: ToolInfo[], toolName: string): string {
 export function statusLabel(status: string): string {
   if (status === "completed") return "مكتمل";
   if (status === "failed") return "فشل";
+  if (status === "awaiting_approval") return "بانتظار الموافقة";
   return status;
 }
 
 export function stepTypeLabel(step: TraceStep): string {
   if (step.type === "llm") return "استدعاء النموذج";
   if (step.type === "tool") return "استدعاء أداة";
+  if (step.type === "approval") return "موافقة بشرية";
   if (step.type === "final") return "اكتمال";
   if (step.type === "error") return "خطأ";
   return "خطوة";
+}
+
+export function integrationKindLabel(kind: string): string {
+  if (kind === "mcp") return "MCP";
+  if (kind === "rest") return "REST";
+  return kind;
+}
+
+export function authTypeLabel(authType: string): string {
+  if (authType === "bearer") return "رمز Bearer";
+  if (authType === "header") return "ترويسة مخصصة";
+  return "دون مصادقة";
 }
 
 export function agentColorVars(color: Agent["color"]): { color: string; soft: string } {

@@ -1,4 +1,4 @@
-export type RouteName = "chat" | "agents" | "history" | "tools" | "skills" | "providers";
+export type RouteName = "chat" | "agents" | "history" | "tools" | "skills" | "providers" | "integrations";
 
 export interface RouteState {
   name: RouteName;
@@ -95,6 +95,77 @@ export interface ToolInfo {
   example_ar: string;
   parameters: Record<string, unknown>;
   enabled: boolean;
+  source?: "builtin" | "mcp" | "rest" | string;
+  integration_id?: string | null;
+  integration_name?: string | null;
+  requires_approval?: boolean;
+}
+
+export type IntegrationKind = "mcp" | "rest";
+export type IntegrationAuthType = "none" | "bearer" | "header";
+
+export interface IntegrationTool {
+  name: string;
+  slug: string;
+  runtime_name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  requires_approval: boolean;
+}
+
+export interface Integration {
+  id: string;
+  name: string;
+  description: string;
+  kind: IntegrationKind;
+  endpoint: string;
+  auth_type: IntegrationAuthType;
+  auth_header: string;
+  has_auth_secret: boolean;
+  auth_secret_masked: string;
+  headers: Record<string, string>;
+  rest_method: string;
+  tool_name: string;
+  tool_description: string;
+  input_schema: Record<string, unknown>;
+  approval_required: boolean;
+  enabled: boolean;
+  tools: IntegrationTool[];
+  tools_count: number;
+  last_status: "untested" | "connected" | "error" | string;
+  last_error: string;
+  last_tested_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntegrationPayload {
+  name: string;
+  description?: string;
+  kind: IntegrationKind;
+  endpoint: string;
+  auth_type: IntegrationAuthType;
+  auth_header?: string;
+  auth_secret?: string | null;
+  headers?: Record<string, string>;
+  rest_method?: string;
+  tool_name?: string;
+  tool_description?: string;
+  input_schema?: Record<string, unknown> | null;
+  approval_required?: boolean;
+  enabled?: boolean;
+}
+
+export interface IntegrationUpdatePayload extends Partial<Omit<IntegrationPayload, "kind">> {
+  clear_auth_secret?: boolean;
+}
+
+export interface IntegrationTestResult {
+  ok: boolean;
+  message: string;
+  latency_ms: number;
+  tools: IntegrationTool[];
+  tools_count: number;
 }
 
 export interface SkillInfo {
@@ -126,10 +197,10 @@ export interface SkillCatalog {
 
 export interface TraceStep {
   index?: number;
-  type: "llm" | "tool" | "final" | "error" | string;
+  type: "llm" | "tool" | "approval" | "final" | "error" | string;
   title: string;
   detail: string;
-  status: "success" | "error" | "info" | string;
+  status: "success" | "error" | "info" | "pending" | string;
   duration_ms: number;
   tool?: string;
   input?: Record<string, unknown>;
@@ -137,12 +208,24 @@ export interface TraceStep {
   meta?: Record<string, unknown>;
 }
 
+export interface PendingApproval {
+  tool_call_id: string;
+  tool_name: string;
+  tool_title: string;
+  integration_id: string;
+  integration_name: string;
+  integration_kind: string;
+  arguments: Record<string, unknown>;
+  reason: string;
+  requested_at: string;
+}
+
 export interface Run {
   id: number;
   agent_id: string;
   agent_name: string;
   task: string;
-  status: "completed" | "failed" | string;
+  status: "completed" | "failed" | "awaiting_approval" | string;
   final_output: string;
   error: string | null;
   steps: TraceStep[];
@@ -155,6 +238,7 @@ export interface Run {
   provider: string;
   model: string;
   output_truncated: boolean;
+  pending_approval?: PendingApproval | null;
   created_at: string;
 }
 

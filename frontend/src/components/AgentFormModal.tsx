@@ -7,6 +7,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  Plug,
   Puzzle,
   ShieldCheck,
   Sparkles,
@@ -523,7 +524,9 @@ export function AgentFormModal({
             </div>
             <div className="tool-options">
               {tools.map((tool) => {
-                const Icon = TOOL_ICONS[tool.name] ?? Wrench;
+                const isExternal =
+                  tool.source === "mcp" || tool.source === "rest" || Boolean(tool.integration_id);
+                const Icon = TOOL_ICONS[tool.name] ?? (isExternal ? Plug : Wrench);
                 const checked = form.tools.includes(tool.name);
                 return (
                   <button
@@ -546,6 +549,18 @@ export function AgentFormModal({
                       <span className="tool-option-meta">
                         <ShieldCheck size={13} /> {tool.permission_ar}
                       </span>
+                      {isExternal && (
+                        <span
+                          className={`tool-option-source ${tool.requires_approval ? "is-approval" : ""}`}
+                        >
+                          <Plug size={12} />
+                          {tool.source === "mcp" ? "MCP" : "REST"}
+                          {tool.integration_name ? ` · ${tool.integration_name}` : ""}
+                          {tool.requires_approval
+                            ? " · تتطلب موافقة بشرية قبل كل استدعاء"
+                            : " · تنفيذ مباشر"}
+                        </span>
+                      )}
                     </span>
                     <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
                       {checked && <span />}

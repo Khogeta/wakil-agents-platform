@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, status
 
+from ..integrations import build_tool_catalog
 from ..provider_store import delete_provider_override, upsert_provider_override
 from ..repositories import get_stats
 from ..runtime.provider_probe import ProviderProbeError, probe_provider
@@ -24,7 +25,6 @@ from ..schemas import (
     StatsOut,
     ToolOut,
 )
-from ..tools import get_registry
 
 router = APIRouter(prefix="/api", tags=["عام"])
 
@@ -216,7 +216,7 @@ def api_test_provider(provider_id: str) -> ProviderTestOut:
 
 @router.get("/tools", response_model=list[ToolOut], summary="سجل الأدوات المتاحة")
 def api_tools() -> list[ToolOut]:
-    return [ToolOut(**item) for item in get_registry().catalog()]
+    return build_tool_catalog()
 
 
 @router.get("/stats", response_model=StatsOut, summary="إحصاءات التنفيذ المجمّعة")

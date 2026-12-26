@@ -540,3 +540,62 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------------------------- التكاملات والموافقة (استجابة) ---------------------------- */
+
+@media (max-width: 1024px) {
+  .integration-card-head {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 860px) {
+  .integrations-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .integration-card {
+    padding: 15px;
+  }
+
+  .integration-card-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .kind-options {
+    grid-template-columns: 1fr;
+  }
+
+  .approval-card {
+    padding: 13px;
+    border-radius: 16px;
+  }
+
+  .approval-time {
+    margin-inline-start: 0;
+    flex-basis: 100%;
+  }
+
+  .approval-title h3 {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 480px) {
+  .integration-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .approval-actions .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .approval-head {
+    flex-wrap: wrap;
+  }
+}

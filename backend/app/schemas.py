@@ -138,6 +138,18 @@ class RunCreate(BaseModel):
         return value
 
 
+class PendingApprovalOut(BaseModel):
+    tool_call_id: str = ""
+    tool_name: str
+    tool_title: str
+    integration_id: str
+    integration_name: str
+    integration_kind: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    reason: str
+    requested_at: str
+
+
 class RunOut(BaseModel):
     id: int
     agent_id: str
@@ -157,6 +169,8 @@ class RunOut(BaseModel):
     model: str = "demo-agent"
     # مشتق من خطوات التنفيذ: هل وصل الرد النهائي إلى سقف رموز الإخراج؟
     output_truncated: bool = False
+    # يكون ممتلئاً عندما تتوقف المهمة بانتظار موافقة المستخدم على أداة خارجية حساسة.
+    pending_approval: PendingApprovalOut | None = None
     created_at: str
 
     @property
@@ -215,6 +229,93 @@ class ToolOut(BaseModel):
     example_ar: str
     parameters: dict[str, Any]
     enabled: bool = True
+    # أدوات التكاملات الخارجية (MCP / REST)؛ الأدوات الأصلية تبقى source=builtin.
+    source: Literal["builtin", "mcp", "rest"] = "builtin"
+    integration_id: str | None = None
+    integration_name: str | None = None
+    requires_approval: bool = False
+
+
+class IntegrationToolOut(BaseModel):
+    name: str
+    slug: str
+    runtime_name: str
+    description: str
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    requires_approval: bool = True
+
+
+class IntegrationOut(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    kind: Literal["mcp", "rest"]
+    endpoint: str
+    auth_type: Literal["none", "bearer", "header"] = "none"
+    auth_header: str = ""
+    has_auth_secret: bool = False
+    auth_secret_masked: str = ""
+    headers: dict[str, str] = Field(default_factory=dict)
+    rest_method: str = "GET"
+    tool_name: str = ""
+    tool_description: str = ""
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    approval_required: bool = True
+    enabled: bool = True
+    tools: list[IntegrationToolOut] = Field(default_factory=list)
+    tools_count: int = 0
+    last_status: Literal["untested", "connected", "error"] = "untested"
+    last_error: str = ""
+    last_tested_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class IntegrationCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=400)
+    kind: Literal["mcp", "rest"]
+    endpoint: str = Field(min_length=8, max_length=500)
+    auth_type: Literal["none", "bearer", "header"] = "none"
+    auth_header: str = Field(default="X-API-Key", max_length=80)
+    auth_secret: str | None = Field(default=None, max_length=2048)
+    headers: dict[str, str] = Field(default_factory=dict)
+    rest_method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "GET"
+    tool_name: str = Field(default="", max_length=48)
+    tool_description: str = Field(default="", max_length=600)
+    input_schema: dict[str, Any] | None = None
+    approval_required: bool = True
+    enabled: bool = True
+
+
+class IntegrationUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    description: str | None = Field(default=None, max_length=400)
+    endpoint: str | None = Field(default=None, min_length=8, max_length=500)
+    auth_type: Literal["none", "bearer", "header"] | None = None
+    auth_header: str | None = Field(default=None, max_length=80)
+    auth_secret: str | None = Field(default=None, max_length=2048)
+    clear_auth_secret: bool = False
+    headers: dict[str, str] | None = None
+    rest_method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] | None = None
+    tool_name: str | None = Field(default=None, max_length=48)
+    tool_description: str | None = Field(default=None, max_length=600)
+    input_schema: dict[str, Any] | None = None
+    approval_required: bool | None = None
+    enabled: bool | None = None
+
+
+class IntegrationTestOut(BaseModel):
+    ok: bool
+    message: str
+    latency_ms: int = 0
+    tools: list[IntegrationToolOut] = Field(default_factory=list)
+    tools_count: int = 0
+
+
+class RunApprovalIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=500)
 
 
 class SkillOut(SkillBase):

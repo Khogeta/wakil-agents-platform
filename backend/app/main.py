@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from .api import agents, catalog, runs, skills
+from .api import agents, catalog, integrations, runs, skills
 from .business_data import ensure_business_db
 from .config import get_settings
 from .db import init_db
@@ -70,6 +70,7 @@ def create_app() -> FastAPI:
     app.include_router(runs.router)
     app.include_router(catalog.router)
     app.include_router(skills.router)
+    app.include_router(integrations.router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

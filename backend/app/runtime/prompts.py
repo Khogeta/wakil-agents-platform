@@ -1,6 +1,8 @@
 """بناء تعليمات النظام العربية للوكيل."""
 from __future__ import annotations
 
+from typing import Any
+
 from ..schemas import AgentOut, SkillOut
 from ..tools import BaseTool
 
@@ -24,7 +26,7 @@ def _skills_block(skills: list[SkillOut]) -> str:
 
 def build_system_prompt(
     agent: AgentOut,
-    tools: list[BaseTool],
+    tools: list[Any],
     memory_block: str = "",
     skills: list[SkillOut] | None = None,
 ) -> str:

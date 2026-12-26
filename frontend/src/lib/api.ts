@@ -2,6 +2,10 @@ import type {
   Agent,
   AgentPayload,
   Health,
+  Integration,
+  IntegrationPayload,
+  IntegrationTestResult,
+  IntegrationUpdatePayload,
   Provider,
   ProviderSettingsPayload,
   ProviderTestResult,
@@ -68,6 +72,15 @@ export const api = {
   testProvider: (id: string) =>
     request<ProviderTestResult>(`/providers/${id}/test`, { method: "POST" }),
   tools: () => request<ToolInfo[]>("/tools"),
+  integrations: () => request<Integration[]>("/integrations"),
+  createIntegration: (payload: IntegrationPayload) =>
+    request<Integration>("/integrations", { method: "POST", body: JSON.stringify(payload) }),
+  updateIntegration: (id: string, payload: IntegrationUpdatePayload) =>
+    request<Integration>(`/integrations/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  deleteIntegration: (id: string) =>
+    request<{ message: string }>(`/integrations/${id}`, { method: "DELETE" }),
+  testIntegration: (id: string) =>
+    request<IntegrationTestResult>(`/integrations/${id}/test`, { method: "POST" }),
   skills: () => request<SkillCatalog>("/skills"),
   reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),
   stats: () => request<Stats>("/stats"),
@@ -83,5 +96,10 @@ export const api = {
     request<Run>("/runs", {
       method: "POST",
       body: JSON.stringify({ agent_id: agentId, task }),
+    }),
+  approveRun: (runId: number, decision: "approve" | "reject", note?: string) =>
+    request<Run>(`/runs/${runId}/approval`, {
+      method: "POST",
+      body: JSON.stringify({ decision, ...(note && note.trim() ? { note: note.trim() } : {}) }),
     }),
 };
