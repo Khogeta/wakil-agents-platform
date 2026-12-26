@@ -1,10 +1,20 @@
 """مزوّدو النماذج اللغوية: كتالوج المزوّدين ومحوّل الاستدعاء الموحّد."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit, urlunsplit
 
 from .token_policy import output_limits_for
+
+# أسماء النماذج لدى المزوّدين قد تتضمن نقاطاً وشرطات وشرطات مائلة ونقطتين ورموزاً مثل @ و+.
+MODEL_NAME_MAX_LENGTH = 120
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,119}$")
+
+
+def is_valid_model_name(value: str) -> bool:
+    """يتحقق من صيغة اسم النموذج فقط، دون قصره على قائمة اقتراحات ثابتة."""
+    return isinstance(value, str) and bool(_MODEL_NAME_RE.fullmatch(value))
 
 
 def normalize_local_base_url(raw: str) -> str:
@@ -130,24 +140,26 @@ PROVIDERS: dict[str, ProviderSpec] = {
     "openai": ProviderSpec(
         id="openai",
         title_ar="أوبن إيه آي (OpenAI)",
-        description_ar="مزوّد نماذج لغوية سحابية من OpenAI، ومنها عائلة GPT-4.1 وGPT-4o.",
-        models=("gpt-4.1-mini", "gpt-4.1", "gpt-4o-mini", "gpt-4o"),
+        description_ar="مزوّد نماذج لغوية سحابية من OpenAI، ومنها عائلة GPT-6.3 Astra وGPT-6.2 Sol وGPT-6 Luna.",
+        models=("gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"),
         requires_key=True,
         api_key_attr="openai_api_key",
         base_url="https://api.openai.com/v1",
+        supports_custom_models=True,
         key_hint_ar="أدخل مفتاح OpenAI من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: OPENAI_API_KEY)",
-        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
+        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت. يمكن استخدام أي اسم نموذج يدعمه حسابك.",
     ),
     "deepseek": ProviderSpec(
         id="deepseek",
         title_ar="ديب سيك (DeepSeek)",
-        description_ar="مزوّد نماذج لغوية منخفضة التكلفة مع أداء قوي في الاستدلال والبرمجة.",
-        models=("deepseek-chat", "deepseek-reasoner"),
+        description_ar="مزوّد نماذج لغوية منخفضة التكلفة مع أداء قوي في الاستدلال والبرمجة، ومنها DeepSeek Flash وDeepSeek V4 Pro.",
+        models=("deepseek-flash", "deepseek-v4-pro"),
         requires_key=True,
         api_key_attr="deepseek_api_key",
         base_url="https://api.deepseek.com/v1",
+        supports_custom_models=True,
         key_hint_ar="أدخل مفتاح DeepSeek من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: DEEPSEEK_API_KEY)",
-        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت.",
+        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت. يمكن استخدام أي اسم نموذج يدعمه حسابك.",
     ),
     "grok": ProviderSpec(
         id="grok",
@@ -160,22 +172,27 @@ PROVIDERS: dict[str, ProviderSpec] = {
         requires_key=True,
         api_key_attr="grok_api_key",
         base_url="https://api.grok.com/v1",
+        supports_custom_models=True,
         key_hint_ar=(
             "أدخل مفتاح Grok من صفحة «المزوّدون» داخل التطبيق. "
             "(المتغير الاختياري للخادم: GROK_API_KEY أو XAI_API_KEY)"
         ),
-        notes_ar="يتطلب مفتاح واجهة برمجية (API Key) من SpaceX AI واتصالاً بالإنترنت.",
+        notes_ar=(
+            "يتطلب مفتاح واجهة برمجية (API Key) من SpaceX AI واتصالاً بالإنترنت. "
+            "يمكن استخدام أي اسم نموذج يدعمه حسابك."
+        ),
     ),
     "openrouter": ProviderSpec(
         id="openrouter",
         title_ar="أوبن روتر (OpenRouter)",
         description_ar="بوابة واحدة للوصول إلى نماذج متعددة من مزوّدين مختلفين عبر واجهة متوافقة.",
-        models=("openai/gpt-4.1-mini", "anthropic/claude-3.7-sonnet", "google/gemini-2.0-flash-001"),
+        models=("openai/gpt-6.3-astra", "anthropic/claude-opus-5.5", "google/gemini-4-neon"),
         requires_key=True,
         api_key_attr="openrouter_api_key",
         base_url="https://openrouter.ai/api/v1",
+        supports_custom_models=True,
         key_hint_ar="أدخل مفتاح OpenRouter من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: OPENROUTER_API_KEY)",
-        notes_ar="يتطلب مفتاح واجهة برمجية (API Key). الأسعار تقديرية وقد تختلف حسب النموذج.",
+        notes_ar="يتطلب مفتاح واجهة برمجية (API Key). الأسعار تقديرية وقد تختلف حسب النموذج. يمكن استخدام أي معرّف نموذج متاح لدى OpenRouter.",
     ),
     "ollama": ProviderSpec(
         id="ollama",
@@ -291,6 +308,7 @@ def _provider_entry(spec: ProviderSpec) -> dict:
         "requires_key": spec.requires_key,
         "is_demo": spec.is_demo,
         "models": models,
+        "suggested_models": list(spec.models),
         "key_hint_ar": spec.key_hint_ar or spec.notes_ar,
         "key_source": resolved.key_source,
         "key_masked": _mask_key(resolved.api_key) if spec.requires_key else "",
@@ -327,12 +345,16 @@ def get_adapter(provider_id: str, model: str, max_output_tokens: int = 0):
     from .openai_adapter import OpenAICompatibleAdapter
 
     spec = get_provider(provider_id)
-    models = available_models(spec)
-    if model not in models:
-        raise LLMError(
-            f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». "
-            f"النماذج المتاحة: {', '.join(models)}."
-        )
     if spec.is_demo:
+        if model not in spec.models:
+            raise LLMError(
+                f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». "
+                f"النماذج المتاحة: {', '.join(spec.models)}."
+            )
         return DemoAdapter()
+    if not is_valid_model_name(model):
+        raise LLMError(
+            f"اسم النموذج «{model}» غير صالح لدى المزوّد «{spec.title_ar}». "
+            "أدخل اسم النموذج كما يقدّمه المزوّد دون مسافات."
+        )
     return OpenAICompatibleAdapter(spec, model, max_output_tokens=max_output_tokens)

@@ -59,7 +59,9 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     openai = providers["openai"]
     assert openai["configured"] is False
     assert openai["requires_key"] is True
-    assert "gpt-4.1-mini" in openai["models"]
+    assert openai["supports_custom_models"] is True
+    assert openai["suggested_models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
+    assert "gpt-6.3-astra" in openai["models"]
     assert "OPENAI_API_KEY" in openai["key_hint_ar"]
 
     ollama = providers["ollama"]
@@ -202,7 +204,7 @@ def test_agent_validation_rejects_invalid_configuration(client):
         make_agent_payload(name="ا"),
         make_agent_payload(instructions="قصيرة"),
         make_agent_payload(provider="unknown-provider"),
-        make_agent_payload(provider="openai", model="not-a-real-model"),
+        make_agent_payload(provider="openai", model="bad model"),
         make_agent_payload(model="gpt-4o"),  # نموذج لا يتبع المزوّد التجريبي
         make_agent_payload(tools=["calculator", "hacking_tool"]),
         make_agent_payload(max_steps=99),

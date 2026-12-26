@@ -193,6 +193,7 @@ class ProviderOut(BaseModel):
     requires_key: bool
     is_demo: bool = False
     models: list[str]
+    suggested_models: list[str] = Field(default_factory=list)
     key_hint_ar: str = ""
     key_source: Literal["app", "env"] | None = None
     key_masked: str = ""
@@ -209,7 +210,7 @@ class ProviderSettingsIn(BaseModel):
 
     api_key: str | None = Field(default=None, max_length=512)
     base_url: str | None = Field(default=None, max_length=500)
-    custom_models: list[str] | None = Field(default=None, max_length=12)
+    custom_models: list[str] | None = Field(default=None, max_length=64)
 
 
 class ProviderTestOut(BaseModel):

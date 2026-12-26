@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from ..integrations import tool_exists
 from ..repositories import create_agent, delete_agent, get_agent, list_agents, update_agent
-from ..runtime.providers import PROVIDERS, available_models
+from ..runtime.providers import PROVIDERS, is_valid_model_name
 from ..schemas import AgentCreate, AgentOut, AgentUpdate
 from ..skills import SkillValidationError, validate_skill_mounts
 from ..tools import get_registry
@@ -20,11 +20,22 @@ def _validate_config(*, provider: str, model: str, tools: list[str], skills: lis
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"مزوّد النموذج «{provider}» غير معروف. اختر مزوّداً من القائمة المتاحة.",
         )
-    models = available_models(spec)
-    if model not in models:
+    if spec.is_demo:
+        if model not in spec.models:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». "
+                    f"المتاح: {', '.join(spec.models)}."
+                ),
+            )
+    elif not is_valid_model_name(model):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"النموذج «{model}» غير متاح لدى المزوّد «{spec.title_ar}». المتاح: {', '.join(models)}.",
+            detail=(
+                f"اسم النموذج «{model}» غير صالح لدى المزوّد «{spec.title_ar}». "
+                "أدخل اسم النموذج كما يقدّمه المزوّد دون مسافات."
+            ),
         )
     registry = get_registry()
     unknown = [name for name in tools if not registry.has(name) and not tool_exists(name)]

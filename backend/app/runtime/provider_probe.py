@@ -146,4 +146,5 @@ def probe_provider(provider_id: str) -> ProbeResult:
         ok=True,
         message=f"الاتصال ناجح والمفتاح مقبول لدى «{spec.title_ar}».",
         latency_ms=elapsed_ms,
+        available_models=models[:50],
     )

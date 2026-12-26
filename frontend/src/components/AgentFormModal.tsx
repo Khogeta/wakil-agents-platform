@@ -115,6 +115,18 @@ const TEMPLATES: {
   },
 ];
 
+const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}$/;
+const REASONING_MODEL_PATTERN =
+  /(reasoner|reasoning|thinking|qwq|(?:^|[\/:_.-])(?:o1|o3|o4|r1)(?:$|[\/:_.-]))/i;
+
+function estimatedOutputLimit(provider: Provider | undefined, model: string): number {
+  if (!provider) return 0;
+  const exact = provider.output_limits?.[model];
+  if (exact !== undefined) return exact;
+  if (provider.is_demo) return 0;
+  return REASONING_MODEL_PATTERN.test(model) ? 8192 : 4096;
+}
+
 const TOOL_ICONS: Record<string, typeof Calculator> = {
   calculator: Calculator,
   database_lookup: Database,
@@ -182,7 +194,7 @@ export function AgentFormModal({
   if (!open) return null;
 
   const selectedProvider = providers.find((provider) => provider.id === form.provider);
-  const selectedOutputLimit = selectedProvider?.output_limits?.[form.model] ?? 0;
+  const selectedOutputLimit = estimatedOutputLimit(selectedProvider, form.model);
   const effectiveOutputLimit = form.max_output_tokens > 0 ? form.max_output_tokens : selectedOutputLimit;
   const palette = agentColorVars(form.color);
 
@@ -243,6 +255,7 @@ export function AgentFormModal({
   const submit = async () => {
     const name = form.name.trim();
     const instructions = form.instructions.trim();
+    const model = form.model.trim();
     if (name.length < 2) {
       setError("اسم الوكيل مطلوب، ويجب ألا يقل عن حرفين.");
       return;
@@ -251,13 +264,20 @@ export function AgentFormModal({
       setError("تعليمات الوكيل مطلوبة، ويجب ألا تقل عن 10 أحرف.");
       return;
     }
-    if (!form.model) {
-      setError("اختر نموذجاً لغوياً للوكيل.");
+    if (!model) {
+      setError("اختر نموذجاً لغوياً للوكيل أو اكتب اسمه.");
+      return;
+    }
+    if (!MODEL_NAME_PATTERN.test(model)) {
+      setError(
+        "اسم النموذج غير صالح. أدخل اسم النموذج كما يقدّمه المزوّد دون مسافات (أحرف لاتينية وأرقام ورموز . _ : / @ + - بحد أقصى 120 حرفاً).",
+      );
       return;
     }
     const payload: AgentPayload = {
       ...form,
       name,
+      model,
       description: form.description.trim(),
       instructions,
       memory_window: form.memory_enabled ? Math.max(1, form.memory_window) : form.memory_window,
@@ -458,18 +478,28 @@ export function AgentFormModal({
               </div>
               <div className="field">
                 <label htmlFor="agent-model">النموذج</label>
-                <select
+                <input
                   id="agent-model"
-                  className="select-input"
+                  className="text-input"
+                  dir="ltr"
+                  list="agent-model-suggestions"
                   value={form.model}
                   onChange={(event) => set("model", event.target.value)}
-                >
+                  placeholder={selectedProvider?.is_demo ? "demo-agent" : "gpt-6.3-astra"}
+                  maxLength={120}
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <datalist id="agent-model-suggestions">
                   {(selectedProvider?.models ?? [form.model]).map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
+                    <option key={model} value={model} />
                   ))}
-                </select>
+                </datalist>
+                <span className="field-hint">
+                  {selectedProvider?.is_demo
+                    ? "المحاكي التجريبي يستخدم النموذج demo-agent."
+                    : "القائمة اقتراحات للاسترشاد فقط: اختر منها أو اكتب اسم أي نموذج يدعمه المزوّد، حتى لو لم يظهر في قائمة «المزوّدون»."}
+                </span>
               </div>
             </div>
             {selectedProvider && (

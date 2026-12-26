@@ -46,7 +46,8 @@ def test_provider_catalog_exposes_in_app_connection_fields(client):
     assert openai["base_url"] == "https://api.openai.com/v1"
     assert openai["saved_in_app"] is False
     assert openai["supports_base_url"] is False
-    assert openai["supports_custom_models"] is False
+    assert openai["supports_custom_models"] is True
+    assert openai["suggested_models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
     assert "صفحة «المزوّدون»" in openai["key_hint_ar"]
     assert "OPENAI_API_KEY" in openai["key_hint_ar"]
 
@@ -179,12 +180,13 @@ def test_ollama_endpoint_and_custom_models_from_app(client):
     assert deleted["custom_models"] == []
     assert deleted["saved_in_app"] is False
 
-    rejected = client.post(
+    # بعد حذف النماذج المخصصة تبقى أسماء النماذج الصالحة مقبولة في الوكلاء لأن القائمة اقتراحات فقط.
+    accepted = client.post(
         "/api/agents",
         json=_agent_payload(provider="ollama", model="qwen2.5:14b"),
     )
-    assert rejected.status_code == 422
-    assert "غير متاح" in rejected.json()["detail"]
+    assert accepted.status_code == 201
+    assert accepted.json()["model"] == "qwen2.5:14b"
 
 
 def test_provider_settings_validation_and_unknowns(client):
@@ -227,6 +229,87 @@ def test_provider_settings_validation_and_unknowns(client):
     assert demo_delete.status_code == 400
 
 
+def test_cloud_custom_models_and_arbitrary_agent_models(client):
+    created = client.put(
+        "/api/providers/openai",
+        json={
+            "api_key": "sk-custom-model-key-1234",
+            "custom_models": ["gpt-6.3-astra", "my-custom/model:preview"],
+        },
+    )
+    assert created.status_code == 200
+    data = created.json()
+    assert data["configured"] is True
+    assert data["key_source"] == "app"
+    assert data["saved_in_app"] is True
+    assert data["key_masked"].endswith("1234")
+    assert data["custom_models"] == ["gpt-6.3-astra", "my-custom/model:preview"]
+    assert data["suggested_models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
+    assert "my-custom/model:preview" in data["models"]
+    assert data["output_limits"]["my-custom/model:preview"] == 4096
+
+    # تعديل النماذج المخصصة دون إرسال مفتاح جديد يحافظ على المفتاح المحفوظ.
+    updated = client.put(
+        "/api/providers/openai",
+        json={"custom_models": ["future-model-2027"]},
+    )
+    assert updated.status_code == 200
+    updated_data = updated.json()
+    assert updated_data["configured"] is True
+    assert updated_data["key_source"] == "app"
+    assert updated_data["key_masked"].endswith("1234")
+    assert updated_data["custom_models"] == ["future-model-2027"]
+    assert "future-model-2027" in updated_data["models"]
+
+    cleared = client.put("/api/providers/openai", json={"custom_models": []})
+    assert cleared.status_code == 200
+    assert cleared.json()["configured"] is True
+    assert cleared.json()["key_masked"].endswith("1234")
+    assert cleared.json()["custom_models"] == []
+    assert cleared.json()["models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
+
+    bulk_models = [f"discovered-model-{index}" for index in range(20)]
+    bulk = client.put("/api/providers/openai", json={"custom_models": bulk_models})
+    assert bulk.status_code == 200
+    assert bulk.json()["custom_models"] == bulk_models
+    assert all(model in bulk.json()["models"] for model in bulk_models)
+    assert client.put("/api/providers/openai", json={"custom_models": []}).status_code == 200
+
+    for provider, model in (
+        ("openai", "gpt-6.3-astra"),
+        ("openai", "gpt-9-unreleased"),
+        ("deepseek", "deepseek-v4-pro"),
+        ("grok", "grok-5-future"),
+        ("openrouter", "vendor/any-model:free"),
+        ("ollama", "custom-model:q4"),
+    ):
+        response = client.post(
+            "/api/agents",
+            json=_agent_payload(name=f"وكيل {model}", provider=provider, model=model),
+        )
+        assert response.status_code == 201, (provider, model, response.text)
+        assert response.json()["provider"] == provider
+        assert response.json()["model"] == model
+
+    invalid = client.post(
+        "/api/agents",
+        json=_agent_payload(provider="openai", model="bad model name"),
+    )
+    assert invalid.status_code == 422
+    assert "اسم النموذج" in invalid.json()["detail"]
+
+    invalid_custom = client.put(
+        "/api/providers/openai",
+        json={"custom_models": ["bad model name"]},
+    )
+    assert invalid_custom.status_code == 422
+    assert "اسم النموذج" in invalid_custom.json()["detail"]
+
+    deleted = client.delete("/api/providers/openai").json()
+    assert deleted["configured"] is False
+    assert deleted["custom_models"] == []
+
+
 def test_provider_connection_endpoint_success_auth_failure_and_network(client, monkeypatch):
     demo = client.post("/api/providers/demo/test")
     assert demo.status_code == 200
@@ -244,7 +327,10 @@ def test_provider_connection_endpoint_success_auth_failure_and_network(client, m
         captured["url"] = url
         captured["headers"] = headers
         captured["timeout"] = timeout
-        return _FakeResponse(200, {"data": [{"id": "gpt-4.1-mini"}]})
+        return _FakeResponse(
+            200,
+            {"data": [{"id": "gpt-6.3-astra"}, {"id": "gpt-6.2-sol"}]},
+        )
 
     monkeypatch.setattr(provider_probe.httpx, "get", fake_get)
     ok = client.post("/api/providers/openai/test")
@@ -252,6 +338,7 @@ def test_provider_connection_endpoint_success_auth_failure_and_network(client, m
     body = ok.json()
     assert body["ok"] is True
     assert "الاتصال ناجح" in body["message"]
+    assert body["available_models"] == ["gpt-6.3-astra", "gpt-6.2-sol"]
     assert captured["url"] == "https://api.openai.com/v1/models"
     assert captured["headers"]["Authorization"] == "Bearer sk-valid-test-key-1234"
 
@@ -397,6 +484,10 @@ def test_token_policy_limits_models_and_reasoning_headroom():
     assert output_token_limit("deepseek", "deepseek-reasoner", 20000) == 20000
     assert output_token_limit("demo", "demo-agent", 12000) == 0
 
+    assert output_token_limit("deepseek", "deepseek-flash") == REASONING_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("deepseek", "deepseek-v4-pro") == REASONING_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("openai", "gpt-6.3-astra") == DEFAULT_OUTPUT_TOKEN_LIMIT
+    assert output_token_limit("openai", "any-future-model") == DEFAULT_OUTPUT_TOKEN_LIMIT
     assert is_reasoning_model("deepseek-reasoner")
     assert is_reasoning_model("openai/o3-mini")
     assert is_reasoning_model("deepseek/deepseek-r1")
@@ -439,14 +530,13 @@ def test_token_policy_limits_models_and_reasoning_headroom():
 def test_provider_catalog_exposes_output_limits_per_model(client):
     providers = {item["id"]: item for item in client.get("/api/providers").json()}
     assert providers["openai"]["output_limits"] == {
-        "gpt-4.1-mini": 4096,
-        "gpt-4.1": 4096,
-        "gpt-4o-mini": 4096,
-        "gpt-4o": 4096,
+        "gpt-6.3-astra": 4096,
+        "gpt-6.2-sol": 4096,
+        "gpt-6-luna": 4096,
     }
-    assert providers["deepseek"]["output_limits"]["deepseek-reasoner"] == 8192
-    assert providers["deepseek"]["output_limits"]["deepseek-chat"] == 4096
-    assert providers["openrouter"]["output_limits"]["openai/gpt-4.1-mini"] == 4096
+    assert providers["deepseek"]["output_limits"]["deepseek-flash"] == 8192
+    assert providers["deepseek"]["output_limits"]["deepseek-v4-pro"] == 8192
+    assert providers["openrouter"]["output_limits"]["openai/gpt-6.3-astra"] == 4096
     assert providers["ollama"]["output_limits"]["llama3.2"] == 4096
     assert providers["demo"]["output_limits"] == {"demo-agent": 0}
 

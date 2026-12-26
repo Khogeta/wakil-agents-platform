@@ -1,18 +1,22 @@
 """نقاط النهاية العامة: المزوّدون وإعدادات اتصالهم، الأدوات، الإحصاءات، الصحة."""
 from __future__ import annotations
 
-import re
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, status
 
 from ..integrations import build_tool_catalog
-from ..provider_store import delete_provider_override, upsert_provider_override
+from ..provider_store import (
+    delete_provider_override,
+    get_provider_override,
+    upsert_provider_override,
+)
 from ..repositories import get_stats
 from ..runtime.provider_probe import ProviderProbeError, probe_provider
 from ..runtime.providers import (
     PROVIDERS,
     ProviderSpec,
+    is_valid_model_name,
     normalize_local_base_url,
     provider_catalog,
     provider_catalog_item,
@@ -28,8 +32,7 @@ from ..schemas import (
 
 router = APIRouter(prefix="/api", tags=["عام"])
 
-_MODEL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$")
-_MAX_CUSTOM_MODELS = 12
+_MAX_CUSTOM_MODELS = 64
 
 
 @router.get("/health", response_model=HealthOut, summary="فحص جاهزية الخدمة")
@@ -110,12 +113,12 @@ def _clean_custom_models(raw_models: list[str] | None) -> list[str]:
         value = raw.strip()
         if not value:
             continue
-        if not _MODEL_NAME_PATTERN.fullmatch(value):
+        if not is_valid_model_name(value):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=(
-                    f"اسم النموذج «{value}» غير صالح. استخدم أحرفاً لاتينية وأرقاماً ورموز "
-                    "النقطة والنقطتين والشرطة المائلة والشرطة فقط دون مسافات."
+                    f"اسم النموذج «{value}» غير صالح. استخدم اسم النموذج كما يقدّمه المزوّد "
+                    "(أحرف لاتينية وأرقام ورموز . _ : / @ + - دون مسافات، بحد أقصى 120 حرفاً)."
                 ),
             )
         if value not in result:
@@ -141,24 +144,38 @@ def api_save_provider(provider_id: str, payload: ProviderSettingsIn) -> Provider
             detail="المحاكي التجريبي المحلي جاهز دائماً ولا يحتاج إلى إعدادات اتصال.",
         )
 
+    existing = get_provider_override(provider_id)
     if spec.requires_key:
         raw_key = (payload.api_key or "").strip()
-        if not raw_key:
+        if raw_key:
+            if any(char.isspace() for char in raw_key):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="مفتاح الواجهة البرمجية يجب ألا يحتوي على مسافات أو أسطر جديدة.",
+                )
+            if len(raw_key) < 8:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="مفتاح الواجهة البرمجية قصير جداً. تأكد من نسخه كاملاً.",
+                )
+        elif payload.custom_models is None:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=f"أدخل مفتاح الواجهة البرمجية (API Key) الخاص بمزوّد «{spec.title_ar}».",
             )
-        if any(char.isspace() for char in raw_key):
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="مفتاح الواجهة البرمجية يجب ألا يحتوي على مسافات أو أسطر جديدة.",
-            )
-        if len(raw_key) < 8:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="مفتاح الواجهة البرمجية قصير جداً. تأكد من نسخه كاملاً.",
-            )
-        upsert_provider_override(provider_id, api_key=raw_key, base_url=None, custom_models=[])
+        custom_models = (
+            _clean_custom_models(payload.custom_models)
+            if payload.custom_models is not None
+            else list(existing.custom_models if existing else [])
+        )
+        # تعديل النماذج المخصصة لا يمسح مفتاح التطبيق المحفوظ إن لم يُرسل مفتاح جديد.
+        stored_key = raw_key or (existing.api_key if existing else None)
+        upsert_provider_override(
+            provider_id,
+            api_key=stored_key,
+            base_url=None,
+            custom_models=custom_models,
+        )
     else:
         base_url = _validate_base_url(payload.base_url)
         custom_models = _clean_custom_models(payload.custom_models)

@@ -61,6 +61,7 @@ export interface Provider {
   requires_key: boolean;
   is_demo: boolean;
   models: string[];
+  suggested_models?: string[];
   key_hint_ar: string;
   key_source: "app" | "env" | null;
   key_masked: string;

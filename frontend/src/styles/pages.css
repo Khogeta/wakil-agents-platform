@@ -2787,6 +2787,10 @@ input[type="range"]::-moz-range-thumb {
   gap: 5px;
 }
 
+.provider-custom-label {
+  margin-top: 5px;
+}
+
 .provider-field-label {
   font-size: 10.5px;
   font-weight: 600;

@@ -46,7 +46,7 @@ const GUIDE_STEPS = [
   {
     icon: PlugZap,
     title: "سحابي أو محلي",
-    text: "أدخل مفاتيح OpenAI وDeepSeek وGrok وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك وأضف النماذج المتاحة. زر اختبار الاتصال يتحقق فوراً.",
+    text: "أدخل مفاتيح OpenAI وDeepSeek وGrok وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك. قوائم النماذج المقترحة للاسترشاد فقط، ويمكنك إضافة أسماء أي نماذج تدعمها أو كتابتها مباشرة عند إنشاء الوكيل. زر اختبار الاتصال يتحقق فوراً ويستعرض النماذج المكتشفة.",
   },
   {
     icon: Gauge,
@@ -74,6 +74,8 @@ function providerTone(provider: Provider): AgentColor {
   if (provider.id === "grok") return "amber";
   return "teal";
 }
+
+const MAX_CUSTOM_MODELS = 64;
 
 function parseModels(raw: string): string[] {
   const seen = new Set<string>();
@@ -136,6 +138,10 @@ function ProviderCard({
     "--provider-color": tone.color,
     "--provider-soft": tone.soft,
   } as CSSProperties;
+  const suggestedModels =
+    provider.suggested_models && provider.suggested_models.length > 0
+      ? provider.suggested_models
+      : provider.models.filter((model) => !provider.custom_models.includes(model));
 
   if (!isInteractive) {
     return (
@@ -170,28 +176,35 @@ function ProviderCard({
     );
   }
 
-  const dirtyOllama =
-    isLocal &&
-    (baseUrl.trim().replace(/\/+$/, "") !== provider.base_url ||
-      parseModels(modelsText).join(",") !== provider.custom_models.join(","));
+  const dirtyModels =
+    parseModels(modelsText).join(",") !== provider.custom_models.join(",");
+  const dirtyBaseUrl =
+    isLocal && baseUrl.trim().replace(/\/+$/, "") !== provider.base_url;
+  const dirtyLocal = isLocal && (dirtyBaseUrl || dirtyModels);
   const hasUnsavedKey = isCloud && keyInput.trim().length > 0;
-  const hasUnsaved = hasUnsavedKey || dirtyOllama;
+  const hasUnsaved = hasUnsavedKey || dirtyLocal || (isCloud && dirtyModels);
 
   const save = async () => {
     setError("");
     setTestResult(null);
     let payload: ProviderSettingsPayload;
+    const cleanedModels = parseModels(modelsText);
+    const enteredKey = keyInput.trim();
     if (isCloud) {
-      const key = keyInput.trim();
-      if (!key) {
+      if (!enteredKey && !provider.configured && cleanedModels.length === 0) {
+        setError("أدخل مفتاح الواجهة البرمجية أولاً.");
+        return;
+      }
+      if (!enteredKey && !dirtyModels) {
         setError(
           provider.configured
-            ? "أدخل المفتاح الجديد أولاً لاستبدال المفتاح الحالي."
+            ? "أدخل المفتاح الجديد أولاً أو عدّل النماذج المخصصة."
             : "أدخل مفتاح الواجهة البرمجية أولاً.",
         );
         return;
       }
-      payload = { api_key: key };
+      payload = { custom_models: cleanedModels };
+      if (enteredKey) payload.api_key = enteredKey;
     } else {
       const url = baseUrl.trim();
       if (!url) {
@@ -200,7 +213,7 @@ function ProviderCard({
         );
         return;
       }
-      payload = { base_url: url, custom_models: parseModels(modelsText) };
+      payload = { base_url: url, custom_models: cleanedModels };
     }
 
     setSaving(true);
@@ -213,7 +226,9 @@ function ProviderCard({
       setError("");
       notify(
         isCloud
-          ? `تم حفظ مفتاح «${provider.title_ar}» وأصبح جاهزاً للاستخدام.`
+          ? enteredKey
+            ? `تم حفظ مفتاح «${provider.title_ar}» وأصبح جاهزاً للاستخدام.`
+            : `تم حفظ النماذج المخصصة لمزوّد «${provider.title_ar}».`
           : "تم حفظ إعدادات الاتصال المحلي (Ollama / LM Studio) وأصبحت جاهزة للاستخدام.",
         "success",
       );
@@ -264,7 +279,9 @@ function ProviderCard({
       setShowKey(false);
       notify(
         isCloud
-          ? `أُزيل المفتاح المحفوظ لمزوّد «${provider.title_ar}».`
+          ? provider.custom_models.length > 0
+            ? `أُزيل المفتاح المحفوظ والنماذج المخصصة لمزوّد «${provider.title_ar}».`
+            : `أُزيل المفتاح المحفوظ لمزوّد «${provider.title_ar}».`
           : "أُعيدت إعدادات الاتصال المحلي إلى القيمة الافتراضية.",
         "success",
       );
@@ -280,7 +297,10 @@ function ProviderCard({
   const addDiscovered = () => {
     const discovered = testResult?.available_models ?? [];
     if (discovered.length === 0) return;
-    const merged = Array.from(new Set([...parseModels(modelsText), ...discovered]));
+    const merged = Array.from(new Set([...parseModels(modelsText), ...discovered])).slice(
+      0,
+      MAX_CUSTOM_MODELS,
+    );
     setModelsText(merged.join("\n"));
     setError("");
   };
@@ -316,14 +336,30 @@ function ProviderCard({
       </div>
 
       <div className="provider-models">
-        <span className="provider-field-label">النماذج المتاحة</span>
+        <span className="provider-field-label">
+          {provider.is_demo ? "النماذج المتاحة" : "نماذج مقترحة (ليست قائمة حصرية)"}
+        </span>
         <div className="provider-model-chips">
-          {provider.models.map((model) => (
+          {(provider.is_demo ? provider.models : suggestedModels).map((model) => (
             <code key={model} dir="ltr">
               {model}
             </code>
           ))}
         </div>
+        {!provider.is_demo && provider.custom_models.length > 0 && (
+          <>
+            <span className="provider-field-label provider-custom-label">
+              نماذجك المخصصة
+            </span>
+            <div className="provider-model-chips">
+              {provider.custom_models.map((model) => (
+                <code key={model} dir="ltr">
+                  {model}
+                </code>
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       {tokenLimitSummary && (
@@ -370,8 +406,8 @@ function ProviderCard({
             </p>
             <small>
               {provider.saved_in_app
-                ? "إعدادات مخصصة محفوظة داخل التطبيق. يمكنك تعديل العنوان أو النماذج ثم الحفظ."
-                : "القيمة الافتراضية أو قيمة متغيرات الخادم. عدّل العنوان أو أضف النماذج المنزّلة لديك."}
+                ? "إعدادات مخصصة محفوظة داخل التطبيق. يمكنك تعديل العنوان أو النماذج المخصصة ثم الحفظ."
+                : "القيمة الافتراضية أو قيمة متغيرات الخادم. عدّل العنوان أو أضف أسماء أي نماذج تستخدمها."}
             </small>
           </div>
         </div>
@@ -418,60 +454,68 @@ function ProviderCard({
             </span>
           </div>
         ) : (
-          <>
-            <div className="field">
-              <label htmlFor={`provider-url-${provider.id}`}>
-                عنوان الخدمة المحلية (Ollama أو LM Studio)
-              </label>
-              <input
-                id={`provider-url-${provider.id}`}
-                className="text-input"
-                dir="ltr"
-                value={baseUrl}
-                onChange={(event) => {
-                  setBaseUrl(event.target.value);
-                  setError("");
-                  setTestResult(null);
-                }}
-                placeholder="http://localhost:11434/v1"
-                autoComplete="off"
-                spellCheck={false}
-                disabled={saving || removing}
-              />
-              <span className="field-hint">
-                عنوان الخادم المتوافق مع OpenAI: استخدم{" "}
-                <code dir="ltr">http://localhost:11434/v1</code> لـ Ollama أو{" "}
-                <code dir="ltr">http://localhost:1234/v1</code> لـ LM Studio. يمكنك أيضاً لصق
-                عنوان المحادثة الكامل مثل <code dir="ltr">/api/v1/chat</code> وسيُصحَّح تلقائياً.
-              </span>
-            </div>
-            <div className="field">
-              <label htmlFor={`provider-models-${provider.id}`}>
-                نماذج إضافية منزّلة على جهازك
-              </label>
-              <textarea
-                id={`provider-models-${provider.id}`}
-                className="text-area"
-                dir="ltr"
-                rows={2}
-                value={modelsText}
-                onChange={(event) => {
-                  setModelsText(event.target.value);
-                  setError("");
-                  setTestResult(null);
-                }}
-                placeholder={"qwen2.5:14b\nllama3.2:latest"}
-                spellCheck={false}
-                disabled={saving || removing}
-              />
-              <span className="field-hint">
+          <div className="field">
+            <label htmlFor={`provider-url-${provider.id}`}>
+              عنوان الخدمة المحلية (Ollama أو LM Studio)
+            </label>
+            <input
+              id={`provider-url-${provider.id}`}
+              className="text-input"
+              dir="ltr"
+              value={baseUrl}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
+                setError("");
+                setTestResult(null);
+              }}
+              placeholder="http://localhost:11434/v1"
+              autoComplete="off"
+              spellCheck={false}
+              disabled={saving || removing}
+            />
+            <span className="field-hint">
+              عنوان الخادم المتوافق مع OpenAI: استخدم{" "}
+              <code dir="ltr">http://localhost:11434/v1</code> لـ Ollama أو{" "}
+              <code dir="ltr">http://localhost:1234/v1</code> لـ LM Studio. يمكنك أيضاً لصق
+              عنوان المحادثة الكامل مثل <code dir="ltr">/api/v1/chat</code> وسيُصحَّح تلقائياً.
+            </span>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor={`provider-models-${provider.id}`}>
+            {isLocal ? "نماذج إضافية منزّلة على جهازك" : "أسماء نماذج مخصصة (اختياري)"}
+          </label>
+          <textarea
+            id={`provider-models-${provider.id}`}
+            className="text-area"
+            dir="ltr"
+            rows={2}
+            value={modelsText}
+            onChange={(event) => {
+              setModelsText(event.target.value);
+              setError("");
+              setTestResult(null);
+            }}
+            placeholder={isLocal ? "qwen2.5:14b\nllama3.2:latest" : "gpt-6.3-astra\nopenai/gpt-6.2-sol"}
+            spellCheck={false}
+            disabled={saving || removing}
+          />
+          <span className="field-hint">
+            {isLocal ? (
+              <>
                 اسم نموذج واحد في كل سطر أو مفصولاً بفواصل، مثل{" "}
                 <code dir="ltr">google/gemma-3-4b</code> في LM Studio. يجب تنزيل النموذج أو
                 تحميله في الخدمة المحلية أولاً.
-              </span>
-            </div>
-          </>
-        )}
+              </>
+            ) : (
+              <>
+                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل. القائمة أعلاه اقتراحات فقط:
+                اكتب اسم النموذج كما يقدّمه المزوّد حتى لو لم يظهر فيها. يمكنك أيضاً كتابة
+                أي اسم نموذج مباشرة عند إنشاء الوكيل أو تعديله.
+              </>
+            )}
+          </span>
+        </div>
       </div>
 
       {error && (
@@ -485,15 +529,19 @@ function ProviderCard({
           type="button"
           className="btn btn-primary btn-small"
           onClick={() => void save()}
-          disabled={saving || testing || removing || (isCloud && !keyInput.trim())}
+          disabled={
+            saving || testing || removing || (isCloud && !keyInput.trim() && !dirtyModels)
+          }
         >
           {saving ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
           {isCloud
-            ? provider.saved_in_app
-              ? "استبدال المفتاح"
-              : provider.configured
-                ? "حفظ مفتاح جديد"
-                : "حفظ المفتاح"
+            ? keyInput.trim()
+              ? provider.saved_in_app
+                ? "استبدال المفتاح"
+                : provider.configured
+                  ? "حفظ مفتاح جديد"
+                  : "حفظ المفتاح"
+              : "حفظ النماذج"
             : "حفظ الإعدادات"}
         </button>
         <button
@@ -513,7 +561,7 @@ function ProviderCard({
             disabled={saving || testing || removing}
           >
             <Trash2 size={14} />
-            {isCloud ? "إزالة المفتاح" : "إعادة الافتراضي"}
+            {isCloud ? "إزالة الإعدادات المحفوظة" : "إعادة الافتراضي"}
           </button>
         )}
       </div>
@@ -522,7 +570,9 @@ function ProviderCard({
         <div className="provider-confirm" role="alert">
           <p>
             {isCloud
-              ? "سيُحذف المفتاح المحفوظ داخل التطبيق. إن وُجد مفتاح في متغيرات الخادم فسيعود العمل به، وإلا سيصبح المزوّد غير مهيأ."
+              ? provider.custom_models.length > 0
+                ? "سيُحذف المفتاح المحفوظ داخل التطبيق (إن وُجد) والنماذج المخصصة. إن وُجد مفتاح في متغيرات الخادم فسيعود العمل به، وإلا سيصبح المزوّد غير مهيأ."
+                : "سيُحذف المفتاح المحفوظ داخل التطبيق. إن وُجد مفتاح في متغيرات الخادم فسيعود العمل به، وإلا سيصبح المزوّد غير مهيأ."
               : "ستعود إعدادات الاتصال المحلي إلى القيمة الافتراضية أو متغيرات الخادم، وتُحذف النماذج المضافة."}
           </p>
           <div className="provider-confirm-actions">
@@ -569,15 +619,13 @@ function ProviderCard({
                   </code>
                 ))}
               </div>
-              {isLocal && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-small provider-add-discovered"
-                  onClick={addDiscovered}
-                >
-                  إضافة النماذج المكتشفة إلى القائمة
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-small provider-add-discovered"
+                onClick={addDiscovered}
+              >
+                إضافة النماذج المكتشفة إلى النماذج المخصصة
+              </button>
             </div>
           )}
         </div>
@@ -612,8 +660,10 @@ export function ProvidersPage({
             <h1>المزوّدون</h1>
             <p>
               اربط النماذج السحابية بمفاتيح واجهاتها البرمجية أو شغّل نماذج Ollama / LM Studio
-              المحلية من داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. تُحفظ الإعدادات فوراً في
-              قاعدة البيانات المحلية وتظهر مباشرة في نموذج إنشاء الوكلاء.
+              المحلية من داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. قوائم النماذج
+              المقترحة ليست قوائم حصرية: أضف أسماء أي نماذج تستخدمها أو اكتبها مباشرة عند إنشاء
+              الوكيل. تُحفظ الإعدادات فوراً في قاعدة البيانات المحلية وتظهر مباشرة في نموذج
+              إنشاء الوكلاء.
             </p>
           </div>
           <div className="page-actions">

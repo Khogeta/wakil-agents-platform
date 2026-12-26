@@ -3,16 +3,25 @@ from __future__ import annotations
 
 # (سعر رموز الإدخال، سعر رموز الإخراج) بالدولار الأمريكي لكل مليون رمز.
 PRICING_PER_MILLION: dict[tuple[str, str], tuple[float, float]] = {
+    ("openai", "gpt-6.3-astra"): (8.00, 40.00),
+    ("openai", "gpt-6.2-sol"): (2.00, 10.00),
+    ("openai", "gpt-6-luna"): (0.10, 0.50),
+    # نماذج سابقة تبقى تقديراتها متاحة للوكلاء المحفوظين بأسمائها القديمة.
     ("openai", "gpt-4.1-mini"): (0.40, 1.60),
     ("openai", "gpt-4.1"): (2.00, 8.00),
     ("openai", "gpt-4o-mini"): (0.15, 0.60),
     ("openai", "gpt-4o"): (2.50, 10.00),
+    ("deepseek", "deepseek-flash"): (0.30, 1.20),
+    ("deepseek", "deepseek-v4-pro"): (1.32, 3.96),
     ("deepseek", "deepseek-chat"): (0.27, 1.10),
     ("deepseek", "deepseek-reasoner"): (0.55, 2.19),
     ("grok", "grok-4.7"): (2.00, 6.00),
     ("grok", "grok-4.6"): (2.00, 6.00),
     ("grok", "grok-4.5"): (2.00, 6.00),
     ("grok", "grok-4.3"): (1.25, 2.50),
+    ("openrouter", "openai/gpt-6.3-astra"): (8.00, 40.00),
+    ("openrouter", "anthropic/claude-opus-5.5"): (4.00, 20.00),
+    ("openrouter", "google/gemini-4-neon"): (3.00, 15.00),
     ("openrouter", "openai/gpt-4.1-mini"): (0.40, 1.60),
     ("openrouter", "anthropic/claude-3.7-sonnet"): (3.00, 15.00),
     ("openrouter", "google/gemini-2.0-flash-001"): (0.10, 0.40),

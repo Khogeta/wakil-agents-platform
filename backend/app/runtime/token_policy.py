@@ -30,6 +30,8 @@ PROVIDER_OUTPUT_TOKEN_LIMITS: dict[str, int] = {
 # استثناءات صريحة لبعض النماذج المعروفة.
 MODEL_OUTPUT_TOKEN_LIMITS: dict[tuple[str, str], int] = {
     ("deepseek", "deepseek-reasoner"): REASONING_OUTPUT_TOKEN_LIMIT,
+    ("deepseek", "deepseek-flash"): REASONING_OUTPUT_TOKEN_LIMIT,
+    ("deepseek", "deepseek-v4-pro"): REASONING_OUTPUT_TOKEN_LIMIT,
     ("openrouter", "openai/o3-mini"): REASONING_OUTPUT_TOKEN_LIMIT,
 }
 
