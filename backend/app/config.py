@@ -37,6 +37,7 @@ if IS_FROZEN:
     DATA_DIR = _default_user_data_dir()
     APP_HOME = DATA_DIR.parent if DATA_DIR.name.lower() == "data" else DATA_DIR
     FILES_DIR = DATA_DIR / "files"
+    DOCUMENTS_DIR = DATA_DIR / "documents"
     BUNDLED_DATA_DIR = BACKEND_DIR / "data"
     _ENV_FILES = (PROJECT_ROOT / ".env", DATA_DIR / ".env")
     _FRONTEND_DIST = RESOURCE_DIR / "frontend" / "dist"
@@ -46,6 +47,7 @@ else:
     DATA_DIR = BACKEND_DIR / "data"
     APP_HOME = DATA_DIR
     FILES_DIR = DATA_DIR / "files"
+    DOCUMENTS_DIR = DATA_DIR / "documents"
     BUNDLED_DATA_DIR = DATA_DIR
     _ENV_FILES = (PROJECT_ROOT / ".env", BACKEND_DIR / ".env")
     _FRONTEND_DIST = PROJECT_ROOT / "frontend" / "dist"
@@ -86,6 +88,7 @@ class Settings(BaseSettings):
     db_path: Path = DATA_DIR / "wakil.db"
     business_db_path: Path = DATA_DIR / "business.db"
     data_files_dir: Path = FILES_DIR
+    documents_dir: Path = DOCUMENTS_DIR
     skills_dir: Path = DATA_DIR / "skills"
 
     # الواجهة
@@ -131,6 +134,7 @@ def get_settings() -> Settings:
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.business_db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.data_files_dir.mkdir(parents=True, exist_ok=True)
+    settings.documents_dir.mkdir(parents=True, exist_ok=True)
     settings.skills_dir.mkdir(parents=True, exist_ok=True)
     if IS_FROZEN:
         # عند أول تشغيل أو بعد تحديث الـ EXE: انسخ ملفات المعرفة والمهارات المضمّنة الناقصة.

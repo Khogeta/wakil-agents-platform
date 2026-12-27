@@ -33,6 +33,7 @@ TOOL_TITLES_FALLBACK = {
     "calculator": "الآلة الحاسبة",
     "database_lookup": "البحث في قاعدة البيانات",
     "file_reader": "قارئ الملفات",
+    "document_search": "البحث في المستندات",
 }
 
 
@@ -127,6 +128,7 @@ _TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
     "calculator": ("expression", "result"),
     "database_lookup": ("columns", "rows", "row_count", "truncated"),
     "file_reader": ("file", "title", "content", "truncated"),
+    "document_search": ("query", "result_count", "results", "notice"),
 }
 
 
@@ -162,6 +164,11 @@ def _tool_outcome_detail(tool: BaseTool, data: dict[str, Any]) -> str:
         path = data.get("file", "")
         chars = data.get("returned_chars", 0)
         return f"قُرئ الملف «{path}» ({chars} حرفاً) وأُعيد محتواه إلى النموذج."
+    if tool.name == "document_search":
+        count = data.get("result_count", len(data.get("results") or []))
+        if not count:
+            return "لم يُعثر على مقاطع مطابقة في المستندات المرفوعة."
+        return f"أُعيدت {count} مقاطع من المستندات المرفوعة مع مراجعها ومصادرها."
     return "نُفِّذت الأداة وأُعيدت نتيجتها إلى النموذج."
 
 
@@ -578,6 +585,7 @@ async def execute_agent(
             envelope: dict[str, Any]
             status = "success"
             detail: str
+            citation_meta: list[dict[str, Any]] = []
             if tool is None and spec is None:
                 error = f"الأداة «{name}» غير متاحة لهذا الوكيل أو غير مسجّلة في سجل الأدوات."
                 envelope = {"ok": False, "error": error}
@@ -589,6 +597,24 @@ async def execute_agent(
                         data = await tool.execute(arguments)
                         envelope = {"ok": True, "data": _compact_tool_data(name, data)}
                         detail = _tool_outcome_detail(tool, data)
+                        if name == "document_search":
+                            for item in data.get("results") or []:
+                                if not isinstance(item, dict):
+                                    continue
+                                raw_score = item.get("score")
+                                citation_meta.append(
+                                    {
+                                        "citation": str(item.get("citation") or ""),
+                                        "document_id": str(item.get("document_id") or ""),
+                                        "document": str(item.get("document") or ""),
+                                        "title": str(item.get("title") or ""),
+                                        "location": str(item.get("location") or ""),
+                                        "score": float(raw_score)
+                                        if isinstance(raw_score, (int, float))
+                                        else 0.0,
+                                        "snippet": _clip(str(item.get("content") or ""), 280),
+                                    }
+                                )
                     else:
                         assert spec is not None
                         data = await execute_external_tool(spec, arguments)
@@ -621,6 +647,8 @@ async def execute_agent(
             )
             tool_calls_total += 1
             step_meta: dict[str, Any] = {"outcome": status, **approval_meta}
+            if citation_meta:
+                step_meta["citations"] = citation_meta
             if spec is not None:
                 step_meta.update(
                     {

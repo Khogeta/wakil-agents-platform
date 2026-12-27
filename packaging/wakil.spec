@@ -12,6 +12,9 @@ hiddenimports = (
     + collect_submodules("langgraph")
     + collect_submodules("langchain_core")
     + collect_submodules("langchain_openai")
+    + collect_submodules("pypdf")
+    + collect_submodules("python_multipart")
+    + collect_submodules("multipart")
 )
 
 datas = [

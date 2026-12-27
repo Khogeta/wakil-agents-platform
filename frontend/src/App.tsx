@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, RefreshCw } from "lucide-react";
 import type {
   Agent,
+  DocumentInfo,
   Integration,
   Provider,
   RouteName,
@@ -16,6 +17,7 @@ import { BrandMark } from "./components/BrandMark";
 import { Sidebar } from "./components/Sidebar";
 import { CHAT_STORAGE_KEY, ChatPage } from "./pages/ChatPage";
 import { AgentsPage } from "./pages/AgentsPage";
+import { DocumentsPage } from "./pages/DocumentsPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
@@ -36,6 +38,7 @@ const ROUTE_NAMES: RouteName[] = [
   "history",
   "tools",
   "skills",
+  "documents",
   "providers",
   "integrations",
 ];
@@ -66,6 +69,7 @@ function App() {
   const [tools, setTools] = useState<ToolInfo[]>([]);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalog>(EMPTY_SKILL_CATALOG);
+  const [documents, setDocuments] = useState<DocumentInfo[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [recentRuns, setRecentRuns] = useState<Run[]>([]);
 
@@ -115,6 +119,7 @@ function App() {
         toolsData,
         integrationsData,
         skillsData,
+        documentsData,
         statsData,
         runsData,
       ] = await Promise.all([
@@ -123,6 +128,7 @@ function App() {
         api.tools(),
         api.integrations(),
         api.skills(),
+        api.documents(),
         api.stats(),
         api.runs({ limit: 8 }),
       ]);
@@ -131,6 +137,7 @@ function App() {
       setTools(toolsData);
       setIntegrations(integrationsData);
       setSkillCatalog(skillsData);
+      setDocuments(documentsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
     } catch (error) {
@@ -150,19 +157,28 @@ function App() {
 
   const refreshCore = useCallback(async () => {
     try {
-      const [agentsData, toolsData, integrationsData, skillsData, statsData, runsData] =
-        await Promise.all([
-          api.agents(),
-          api.tools(),
-          api.integrations(),
-          api.skills(),
-          api.stats(),
-          api.runs({ limit: 8 }),
-        ]);
+      const [
+        agentsData,
+        toolsData,
+        integrationsData,
+        skillsData,
+        documentsData,
+        statsData,
+        runsData,
+      ] = await Promise.all([
+        api.agents(),
+        api.tools(),
+        api.integrations(),
+        api.skills(),
+        api.documents(),
+        api.stats(),
+        api.runs({ limit: 8 }),
+      ]);
       setAgents(agentsData);
       setTools(toolsData);
       setIntegrations(integrationsData);
       setSkillCatalog(skillsData);
+      setDocuments(documentsData);
       setStats(statsData);
       setRecentRuns(runsData.items);
     } catch (error) {
@@ -279,6 +295,7 @@ function App() {
         stats={stats}
         recentRuns={recentRuns}
         skillCount={skillCatalog.items.length}
+        documentCount={documents.length}
         providerReadyCount={providers.filter((provider) => provider.configured && !provider.is_demo).length}
         toolCount={tools.length}
         integrationCount={integrations.length}
@@ -344,6 +361,14 @@ function App() {
             skills={skillCatalog}
             tools={tools}
             onReloadSkills={reloadSkillCatalog}
+            onManageAgents={() => navigate("agents")}
+            notify={notify}
+          />
+        )}
+        {route.name === "documents" && (
+          <DocumentsPage
+            documents={documents}
+            onRefresh={refreshCore}
             onManageAgents={() => navigate("agents")}
             notify={notify}
           />

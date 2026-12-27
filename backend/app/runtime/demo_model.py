@@ -16,6 +16,7 @@ TOOL_TITLES = {
     "calculator": "الآلة الحاسبة",
     "database_lookup": "البحث في قاعدة البيانات",
     "file_reader": "قارئ الملفات",
+    "document_search": "البحث في المستندات",
 }
 
 _DIACRITICS = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
@@ -33,6 +34,10 @@ _PRICING_FILE_KEYWORDS = (
 )
 _COMPANY_KEYWORDS = ("نظره عامه", "من نحن", "رساله", "قيم الشركه", "تاسست", "اهداف 2026", "عن الشركه")
 _SALES_REPORT_KEYWORDS = ("تقرير المبيعات", "تقرير سنوي", "تقرير الاداء", "تقرير الاداء السنوي")
+_DOC_SEARCH_KEYWORDS = (
+    "مستند", "مرفق", "مرفوع", "بحث دلالي", "استرجاع", "استرجع", "اقتباس", "اقتباسات",
+    "وثيقه", "وثائق", "فهرس", "المصادر",
+)
 
 _DB_SALES_KEYWORDS = ("مبيعات", "ايراد", "ايرادات", "ربح", "ربحيه", "وحدات", "هدف", "اهداف", "تحقيق", "نمو", "منتج", "منتجات", "منطقه", "مناطق", "الربع")
 _DB_CUSTOMER_KEYWORDS = ("عميل", "عملاء", "زبون", "زبائن", "مشترك")
@@ -221,7 +226,17 @@ def _plan(query: str) -> list[dict[str, Any]]:
         specs.append({"name": "calculator", "arguments": {"expression": math_expr}})
 
     file_path = _detect_file(folded)
-    if file_path:
+    doc_search_intent = any(word in folded for word in _DOC_SEARCH_KEYWORDS)
+    if doc_search_intent:
+        # عندما يطلب المستخدم البحث في المستندات المرفوعة صراحةً نعطيها الأولوية
+        # بدلاً من قارئ ملفات المعرفة المدمجة.
+        specs.append(
+            {
+                "name": "document_search",
+                "arguments": {"query": query.strip()[:1000], "top_k": 4},
+            }
+        )
+    elif file_path:
         specs.append({"name": "file_reader", "arguments": {"path": file_path, "max_chars": 5000}})
 
     sales_mentioned = any(word in folded for word in _DB_SALES_KEYWORDS)
@@ -317,6 +332,7 @@ def _tool_summary(name: str) -> str:
         "calculator": "إجراء عمليات حسابية دقيقة وآمنة.",
         "database_lookup": "الاستعلام من بيانات المبيعات والعملاء والموظفين قراءةً فقط.",
         "file_reader": "قراءة السياسات والأدلة والتقارير المصرّح بها داخل المنصة.",
+        "document_search": "بحث دلالي في المستندات المرفوعة (PDF و CSV) مع مراجع للمصادر.",
     }.get(name, "")
 
 
@@ -534,6 +550,45 @@ def _compose_file(query: str, data: dict[str, Any]) -> str:
     )
 
 
+def _compose_document_search(data: dict[str, Any]) -> str:
+    results = [item for item in (data.get("results") or []) if isinstance(item, dict)]
+    if not results:
+        notice = data.get("notice") or "لم يُعثر على مقاطع مطابقة في المستندات المرفوعة."
+        return (
+            "### البحث في المستندات\n"
+            f"{notice}\n\n"
+            "> لم يُستشهد بأي مصدر لأن البحث لم يُرجع مقاطع مطابقة."
+        )
+    lines = [
+        "### نتائج البحث في المستندات",
+        f"- **عدد المقاطع المسترجعة:** {len(results)}",
+        "",
+    ]
+    sources: list[str] = []
+    for item in results:
+        citation = item.get("citation") or "[?]"
+        document = item.get("document") or "مستند"
+        title = item.get("title") or document
+        location = item.get("location") or ""
+        heading = f"#### {citation} {title}" + (f" — {location}" if location else "")
+        content = str(item.get("content") or "").strip()
+        if len(content) > 700:
+            content = content[:700].rstrip() + " …"
+        lines.append(heading)
+        lines.append(content)
+        if location:
+            lines.append(f"*المصدر: `{document}` — {location}*")
+        else:
+            lines.append(f"*المصدر: `{document}`*")
+        lines.append("")
+        sources.append(f"- {citation} `{document}`" + (f" — {location}" if location else ""))
+    return (
+        "\n".join(lines).rstrip()
+        + "\n\n### المصادر\n"
+        + "\n".join(sources)
+    )
+
+
 def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
     sections: list[str] = []
     for message in tool_messages:
@@ -553,6 +608,8 @@ def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
             sections.append(_compose_db(data))
         elif name == "file_reader":
             sections.append(_compose_file(query, data))
+        elif name == "document_search":
+            sections.append(_compose_document_search(data))
     if not sections:
         return "لم تُنفَّذ أي أداة، لذا لا توجد نتائج لصياغة إجابة منها."
     body = "\n\n---\n\n".join(sections)
@@ -591,6 +648,24 @@ class DemoAdapter:
 
         user_query = last.get("content", "")
         specs = _plan(user_query)
+        # إذا كان الوكيل يملك البحث في المستندات فقط وجاء السؤال بصياغة طبيعية
+        # (مثل «ما مدة الإجازة المرضية؟») نوجّه المهمة إليه بدلاً من قارئ ملفات المعرفة.
+        if "document_search" in available:
+            planned = {spec["name"] for spec in specs}
+            folded = _fold(user_query).strip(" ؟?!.،")
+            generic = folded in {
+                "مرحبا", "اهلا", "اهلا بك", "السلام عليكم", "هلا", "صباح الخير", "مساء الخير",
+            } or any(
+                word in folded
+                for word in ("ما الذي تستطيع", "ماذا تستطيع", "قدراتك", "ماذا يمكنك", "مساعدة", "كيف تعمل")
+            )
+            if not generic and planned <= {"file_reader"} and not (planned & set(available)):
+                specs = [
+                    {
+                        "name": "document_search",
+                        "arguments": {"query": user_query.strip()[:1000], "top_k": 4},
+                    }
+                ]
         allowed = [spec for spec in specs if spec["name"] in available]
         missing = list(dict.fromkeys(spec["name"] for spec in specs if spec["name"] not in available))
 

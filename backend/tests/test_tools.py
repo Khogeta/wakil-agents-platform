@@ -19,11 +19,16 @@ def run(coro):
 # ------------------------------ السجل ------------------------------
 
 
-def test_registry_contains_exactly_three_tools():
+def test_registry_contains_builtin_tools():
     registry = get_registry()
-    assert registry.names() == ["calculator", "database_lookup", "file_reader"]
+    assert registry.names() == ["calculator", "database_lookup", "file_reader", "document_search"]
     catalog = registry.catalog()
-    assert [item["name"] for item in catalog] == ["calculator", "database_lookup", "file_reader"]
+    assert [item["name"] for item in catalog] == [
+        "calculator",
+        "database_lookup",
+        "file_reader",
+        "document_search",
+    ]
     for item in catalog:
         assert item["title_ar"]
         assert item["description_ar"]
@@ -95,6 +100,28 @@ def test_tool_results_are_compacted_before_model_context():
     assert _compact_tool_data("calculator", calculator) == {
         "expression": "2400 * 15%",
         "result": 360,
+    }
+
+    document_search = {
+        "query": "سياسة الإجازات",
+        "result_count": 1,
+        "results": [
+            {
+                "citation": "[1]",
+                "document": "hr.pdf",
+                "title": "سياسة الموارد البشرية",
+                "content": "الإجازة السنوية 21 يوماً",
+                "score": 0.82,
+            }
+        ],
+        "notice": "",
+        "note_ar": "ملاحظة لا تُرسل للنموذج",
+    }
+    assert _compact_tool_data("document_search", document_search) == {
+        "query": "سياسة الإجازات",
+        "result_count": 1,
+        "results": document_search["results"],
+        "notice": "",
     }
     assert _compact_tool_data("unknown", {"ok": True}) == {"ok": True}
 

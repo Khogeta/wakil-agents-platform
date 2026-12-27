@@ -1,6 +1,7 @@
 import {
   Bot,
   ChevronLeft,
+  Files,
   History,
   MessageSquareText,
   Plug,
@@ -21,6 +22,7 @@ interface SidebarProps {
   stats: Stats | null;
   recentRuns: Run[];
   skillCount: number;
+  documentCount: number;
   providerReadyCount: number;
   toolCount: number;
   integrationCount: number;
@@ -99,6 +101,7 @@ function collectRecentInvocations(
 const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: string }[] = [
   { name: "chat", label: "المحادثة", icon: MessageSquareText, hint: "شغّل الوكلاء وتحدّث معهم" },
   { name: "agents", label: "الوكلاء", icon: Bot, hint: "أنشئ الوكلاء وعدّل إعداداتهم" },
+  { name: "documents", label: "المستندات", icon: Files, hint: "ارفع مستندات PDF و CSV وابحث فيها دلالياً مع مراجع للمصادر" },
   { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
   { name: "integrations", label: "التكاملات", icon: Plug, hint: "اربط أدوات خارجية عبر MCP و REST مع موافقة بشرية للعمليات الحساسة" },
   { name: "history", label: "سجل التنفيذ", icon: History, hint: "تتبّع الأثر والأداء والتكلفة" },
@@ -113,6 +116,7 @@ export function Sidebar({
   stats,
   recentRuns,
   skillCount,
+  documentCount,
   providerReadyCount,
   toolCount,
   integrationCount,
@@ -160,13 +164,15 @@ export function Sidebar({
                 ? stats?.runs_count ?? 0
                 : item.name === "skills"
                   ? skillCount
-                  : item.name === "tools"
-                    ? toolCount
-                    : item.name === "integrations"
-                      ? integrationCount
-                      : item.name === "providers"
-                        ? providerReadyCount
-                        : null;
+                  : item.name === "documents"
+                    ? documentCount
+                    : item.name === "tools"
+                      ? toolCount
+                      : item.name === "integrations"
+                        ? integrationCount
+                        : item.name === "providers"
+                          ? providerReadyCount
+                          : null;
           return (
             <button
               key={item.name}

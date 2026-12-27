@@ -9,6 +9,7 @@ venv/
 # بيانات المنصة المحلية
 backend/data/wakil.db
 backend/data/*.db
+backend/data/documents/
 *.db
 *.sqlite
 *.sqlite3

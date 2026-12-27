@@ -1,6 +1,8 @@
 import type {
   Agent,
   AgentPayload,
+  DocumentInfo,
+  DocumentSearchResponse,
   Health,
   Integration,
   IntegrationPayload,
@@ -29,14 +31,17 @@ export class ApiError extends Error {
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers ?? {}),
-      },
+      headers: isFormData
+        ? { ...(options.headers ?? {}) }
+        : {
+            "Content-Type": "application/json",
+            ...(options.headers ?? {}),
+          },
     });
   } catch {
     throw new ApiError("تعذّر الاتصال بخادم منصة «وكيل». تأكد من تشغيل الخادم الخلفي ثم أعد المحاولة.");
@@ -104,6 +109,20 @@ export const api = {
     request<Integration>(`/integrations/${id}/oauth/disconnect`, { method: "POST" }),
   skills: () => request<SkillCatalog>("/skills"),
   reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),
+  documents: () => request<DocumentInfo[]>("/documents"),
+  uploadDocument: (file: File, title?: string) => {
+    const data = new FormData();
+    data.append("file", file);
+    if (title?.trim()) data.append("title", title.trim());
+    return request<DocumentInfo>("/documents", { method: "POST", body: data });
+  },
+  deleteDocument: (id: string) =>
+    request<{ message: string }>(`/documents/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  searchDocuments: (query: string, topK = 4) =>
+    request<DocumentSearchResponse>("/documents/search", {
+      method: "POST",
+      body: JSON.stringify({ query, top_k: topK }),
+    }),
   stats: () => request<Stats>("/stats"),
   runs: (params: { agentId?: string; status?: string; limit?: number } = {}) => {
     const query = new URLSearchParams();

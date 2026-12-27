@@ -372,6 +372,56 @@ class SkillCatalogOut(BaseModel):
     loaded_at: str
 
 
+class DocumentOut(BaseModel):
+    id: str
+    filename: str
+    title: str
+    kind: Literal["pdf", "csv"]
+    mime_type: str = ""
+    size_bytes: int = 0
+    char_count: int = 0
+    chunk_count: int = 0
+    page_count: int = 0
+    row_count: int = 0
+    status: str = "ready"
+    embedding_model: str = ""
+    created_at: str
+    updated_at: str
+
+
+class DocumentSearchIn(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    top_k: int = Field(default=4, ge=1, le=8)
+
+    @field_validator("query")
+    @classmethod
+    def _strip_query(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("نص البحث مطلوب")
+        return value
+
+
+class DocumentSearchResult(BaseModel):
+    citation: str
+    document_id: str
+    document: str
+    title: str
+    location: str = ""
+    page: int | None = None
+    row_start: int | None = None
+    row_end: int | None = None
+    content: str
+    score: float
+
+
+class DocumentSearchOut(BaseModel):
+    query: str
+    result_count: int = 0
+    results: list[DocumentSearchResult] = Field(default_factory=list)
+    notice: str = ""
+
+
 class StatsOut(BaseModel):
     agents_count: int
     runs_count: int

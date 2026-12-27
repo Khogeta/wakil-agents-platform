@@ -75,11 +75,11 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     assert "grok-4.7" in grok["models"]
 
 
-def test_tools_endpoint_lists_three_registered_tools_with_arabic_metadata(client):
+def test_tools_endpoint_lists_registered_tools_with_arabic_metadata(client):
     response = client.get("/api/tools")
     assert response.status_code == 200
     tools = {item["name"]: item for item in response.json()}
-    assert set(tools) == {"calculator", "database_lookup", "file_reader"}
+    assert set(tools) == {"calculator", "database_lookup", "file_reader", "document_search"}
     for tool in tools.values():
         assert tool["title_ar"]
         assert tool["description_ar"]

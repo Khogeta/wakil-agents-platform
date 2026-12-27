@@ -15,10 +15,11 @@ logger = logging.getLogger("wakil.seed")
 SAMPLE_AGENTS: list[AgentCreate] = [
     AgentCreate(
         name="محلّل الأبحاث",
-        description="يبحث في ملفات المعرفة والسياسات المصرّح بها، ويستخرج ملخصات موثقة بالمصدر.",
+        description="يبحث في ملفات المعرفة والمستندات المرفوعة، ويستخرج ملخصات موثقة بالمصدر.",
         instructions=(
             "أنت محلل أبحاث دقيق يعمل باللغة العربية.\n"
             "- اقرأ ملفات المعرفة المصرّح بها واستخرج فقط المعلومات المرتبطة بسؤال المستخدم.\n"
+            "- عند السؤال عن المستندات المرفوعة استخدم أداة البحث في المستندات وأرفق المراجع مثل [1].\n"
             "- انقل الأرقام والشروط والمدد كما وردت حرفياً في الملف، دون تخمين أو إضافة.\n"
             "- ابدأ بخلاصة عملية قصيرة، ثم اعرض التفاصيل في نقاط واضحة.\n"
             "- اذكر اسم الملف المصدر في نهاية الإجابة دائماً.\n"
@@ -26,7 +27,7 @@ SAMPLE_AGENTS: list[AgentCreate] = [
         ),
         provider="demo",
         model="demo-agent",
-        tools=["file_reader"],
+        tools=["file_reader", "document_search"],
         skills=["research_citation", "executive_summary"],
         max_steps=4,
         memory_enabled=True,

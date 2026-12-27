@@ -3,6 +3,7 @@ import {
   Calculator,
   ChevronDown,
   Database,
+  FileSearch,
   FileText,
   Globe,
   Info,
@@ -91,6 +92,22 @@ const TEMPLATES: {
     },
   },
   {
+    key: "documents",
+    label: "باحث مستندات",
+    hint: "إجابات موثقة من المستندات المرفوعة",
+    data: {
+      name: "الباحث في المستندات",
+      description: "يبحث دلالياً في المستندات المرفوعة (PDF و CSV) ويجيب بمراجع موثقة.",
+      instructions:
+        "أنت باحث دقيق يعمل باللغة العربية.\n- استخدم أداة البحث في المستندات المرفوعة للإجابة عن سؤال المستخدم.\n- اعتمد فقط على المقاطع المسترجعة ولا تختلق معلومات أو مصادر.\n- أرفق رقم المرجع بين قوسين مربعين مثل [1] بعد كل معلومة مستشهد بها.\n- اختم الإجابة بقائمة «المصادر» بأسماء الملفات ومواضع المقاطع.\n- إذا لم تُرجع الأداة نتائج مطابقة فصرّح بذلك بوضوح.",
+      tools: ["document_search"],
+      skills: ["executive_summary"],
+      max_steps: 5,
+      color: "sky",
+      icon: "file-text",
+    },
+  },
+  {
     key: "analyst",
     label: "محلّل بيانات",
     hint: "استعلامات قراءة فقط وحسابات",
@@ -140,6 +157,7 @@ const TOOL_ICONS: Record<string, typeof Calculator> = {
   calculator: Calculator,
   database_lookup: Database,
   file_reader: FileText,
+  document_search: FileSearch,
 };
 
 export function AgentFormModal({

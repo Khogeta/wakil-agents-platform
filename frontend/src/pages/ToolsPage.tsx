@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Code2,
   Database,
+  FileSearch,
   FileText,
   Globe,
   Lock,
@@ -37,6 +38,7 @@ const TOOL_META: Record<
   calculator: { icon: Calculator, tone: "teal", step: "حساب محلي آمن" },
   database_lookup: { icon: Database, tone: "amber", step: "استعلام قراءة فقط" },
   file_reader: { icon: FileText, tone: "violet", step: "وصول مقيد لمجلد المعرفة" },
+  document_search: { icon: FileSearch, tone: "sky", step: "بحث دلالي موثّق بالمصادر" },
 };
 
 const SECURITY_POINTS = [
@@ -48,7 +50,7 @@ const SECURITY_POINTS = [
   {
     icon: Lock,
     title: "القراءة فقط هي الأصل",
-    text: "أداتا قاعدة البيانات والملفات لا تعدّلان أي بيانات: الأولى تقبل استعلامات قراءة فقط ضمن جداول مسموحة، والثانية محصورة داخل مجلد المعرفة ولا تستطيع الخروج منه.",
+    text: "أدوات قاعدة البيانات والملفات والمستندات لا تعدّل أي بيانات: قاعدة البيانات تقبل استعلامات قراءة فقط ضمن جداول مسموحة، وقارئ الملفات محصور داخل مجلد المعرفة، والبحث في المستندات يقرأ فقط من فهرس المستندات التي رفعتها داخل المنصة.",
   },
   {
     icon: Code2,

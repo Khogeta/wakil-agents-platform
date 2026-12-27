@@ -6,13 +6,14 @@ from typing import Any
 from .base import BaseTool, ToolInputError
 from .calculator import CalculatorTool
 from .database_lookup import DatabaseLookupTool
+from .document_search import DocumentSearchTool
 from .file_reader import FileReaderTool
 
 
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, BaseTool] = {}
-        for tool in (CalculatorTool(), DatabaseLookupTool(), FileReaderTool()):
+        for tool in (CalculatorTool(), DatabaseLookupTool(), FileReaderTool(), DocumentSearchTool()):
             self.register(tool)
 
     def register(self, tool: BaseTool) -> None:

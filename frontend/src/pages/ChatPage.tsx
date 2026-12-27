@@ -42,6 +42,8 @@ import { ApprovalCard } from "../components/ApprovalCard";
 import { BrandMark } from "../components/BrandMark";
 import { MarkdownContent } from "../components/MarkdownContent";
 import { RunInspector, StatusPill } from "../components/RunInspector";
+import { SourceCitations } from "../components/SourceCitations";
+import { collectRunCitations } from "../lib/citations";
 
 interface ChatPageProps {
   agents: Agent[];
@@ -110,6 +112,30 @@ function suggestionsFor(agent: Agent | null, tools: ToolInfo[]): Suggestion[] {
   const hasFile = agent.tools.includes("file_reader");
   const hasDb = agent.tools.includes("database_lookup");
   const hasCalc = agent.tools.includes("calculator");
+  const hasDocuments = agent.tools.includes("document_search");
+
+  if (hasDocuments && !hasFile && !hasDb) {
+    return [
+      {
+        title: "سياسة الإجازات",
+        prompt: "ابحث في المستندات المرفوعة عن مدة الإجازة السنوية والإجازة المرضية واذكر المصادر.",
+        icon: FileText,
+        tone: "teal",
+      },
+      {
+        title: "أهم البنود المالية",
+        prompt: "ابحث في المستندات المرفوعة عن حدود الاعتماد المالي وسياسات التسعير واذكر المصادر.",
+        icon: Search,
+        tone: "sky",
+      },
+      {
+        title: "أهم البنود في المستندات",
+        prompt: "لخّص أهم البنود الواردة في المستندات المرفوعة مع الإشارة إلى المرجع والملف.",
+        icon: Sparkles,
+        tone: "amber",
+      },
+    ];
+  }
 
   if (hasDb && hasFile && !hasCalc) {
     return [
@@ -715,6 +741,7 @@ export function ChatPage({
                               </div>
                             )}
                             <MarkdownContent content={run.final_output} />
+                            <SourceCitations citations={collectRunCitations(run)} />
                             <RunSummaryBar run={run} onInspect={() => inspect(run)} />
                           </>
                         )}

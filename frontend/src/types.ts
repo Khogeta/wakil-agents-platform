@@ -1,4 +1,12 @@
-export type RouteName = "chat" | "agents" | "history" | "tools" | "skills" | "providers" | "integrations";
+export type RouteName =
+  | "chat"
+  | "agents"
+  | "history"
+  | "tools"
+  | "skills"
+  | "documents"
+  | "providers"
+  | "integrations";
 
 export interface RouteState {
   name: RouteName;
@@ -223,6 +231,53 @@ export interface SkillCatalog {
   errors: SkillLoadError[];
   count: number;
   loaded_at: string;
+}
+
+export interface DocumentInfo {
+  id: string;
+  filename: string;
+  title: string;
+  kind: "pdf" | "csv";
+  mime_type: string;
+  size_bytes: number;
+  char_count: number;
+  chunk_count: number;
+  page_count: number;
+  row_count: number;
+  status: string;
+  embedding_model: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DocumentSearchResult {
+  citation: string;
+  document_id: string;
+  document: string;
+  title: string;
+  location: string;
+  page: number | null;
+  row_start: number | null;
+  row_end: number | null;
+  content: string;
+  score: number;
+}
+
+export interface DocumentSearchResponse {
+  query: string;
+  result_count: number;
+  results: DocumentSearchResult[];
+  notice: string;
+}
+
+export interface SourceCitation {
+  citation: string;
+  document_id: string;
+  document: string;
+  title: string;
+  location: string;
+  score: number;
+  snippet: string;
 }
 
 export interface TraceStep {
