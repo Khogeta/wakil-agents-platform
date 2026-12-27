@@ -107,6 +107,17 @@ CREATE TABLE IF NOT EXISTS integrations (
     last_status TEXT NOT NULL DEFAULT 'untested',
     last_error TEXT NOT NULL DEFAULT '',
     last_tested_at TEXT,
+    oauth_client_id TEXT NOT NULL DEFAULT '',
+    oauth_client_secret TEXT,
+    oauth_client_source TEXT NOT NULL DEFAULT '',
+    oauth_access_token TEXT,
+    oauth_refresh_token TEXT,
+    oauth_token_expires_at TEXT,
+    oauth_scope TEXT NOT NULL DEFAULT '',
+    oauth_token_endpoint TEXT NOT NULL DEFAULT '',
+    oauth_revocation_endpoint TEXT NOT NULL DEFAULT '',
+    oauth_resource TEXT NOT NULL DEFAULT '',
+    oauth_token_endpoint_auth_method TEXT NOT NULL DEFAULT 'none',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -114,6 +125,21 @@ CREATE TABLE IF NOT EXISTS integrations (
 CREATE INDEX IF NOT EXISTS idx_runs_agent_created ON runs(agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 """
+
+# أعمدة OAuth المضافة إلى جدول التكاملات (تُستخدم أيضاً لترقية قواعد البيانات القائمة).
+INTEGRATION_OAUTH_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("oauth_client_id", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_client_secret", "TEXT"),
+    ("oauth_client_source", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_access_token", "TEXT"),
+    ("oauth_refresh_token", "TEXT"),
+    ("oauth_token_expires_at", "TEXT"),
+    ("oauth_scope", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_token_endpoint", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_revocation_endpoint", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_resource", "TEXT NOT NULL DEFAULT ''"),
+    ("oauth_token_endpoint_auth_method", "TEXT NOT NULL DEFAULT 'none'"),
+)
 
 
 def init_db() -> None:
@@ -133,6 +159,15 @@ def init_db() -> None:
             conn.execute("ALTER TABLE runs ADD COLUMN internal_state TEXT")
         if "pending_approval" not in run_columns:
             conn.execute("ALTER TABLE runs ADD COLUMN pending_approval TEXT")
+        # ترقية قواعد البيانات القائمة لدعم ربط حسابات MCP عبر OAuth.
+        integration_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(integrations)").fetchall()
+        }
+        for column_name, column_definition in INTEGRATION_OAUTH_COLUMNS:
+            if column_name not in integration_columns:
+                conn.execute(
+                    f"ALTER TABLE integrations ADD COLUMN {column_name} {column_definition}"
+                )
 
 
 def get_meta(conn: sqlite3.Connection, key: str) -> str | None:

@@ -32,6 +32,7 @@ from .clients import (
 )
 from .store import (
     StoredIntegration,
+    clear_oauth_configuration as store_clear_oauth_configuration,
     create_integration as store_create_integration,
     delete_integration as store_delete_integration,
     get_integration,
@@ -39,6 +40,7 @@ from .store import (
     remove_tools_from_agents,
     set_integration_probe,
     update_integration as store_update_integration,
+    update_integration_oauth as store_update_oauth_fields,
 )
 
 
@@ -192,6 +194,13 @@ def integration_public(integration: StoredIntegration) -> IntegrationOut:
         has_auth_secret=bool(integration.auth_secret),
         auth_secret_masked=secret_mask(integration.auth_secret),
         headers=integration.headers,
+        oauth_connected=bool(integration.oauth_access_token or integration.oauth_refresh_token),
+        oauth_has_refresh_token=bool(integration.oauth_refresh_token),
+        oauth_client_id=integration.oauth_client_id,
+        oauth_has_client_secret=bool(integration.oauth_client_secret),
+        oauth_client_source=integration.oauth_client_source,
+        oauth_token_expires_at=integration.oauth_token_expires_at,
+        oauth_scope=integration.oauth_scope,
         rest_method=integration.rest_method,
         tool_name=integration.tool_name,
         tool_description=integration.tool_description,
@@ -278,14 +287,43 @@ def _clean_secret(raw: str | None) -> str | None:
     return value
 
 
+def _clean_oauth_client_id(raw: str | None) -> str:
+    value = (raw or "").strip()
+    if not value:
+        return ""
+    if len(value) > 512 or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
+        raise IntegrationError(
+            "OAuth Client ID غير صالح. انسخه كاملاً من مزوّد الخدمة دون مسافات أو أسطر جديدة."
+        )
+    return value
+
+
+def _clean_oauth_client_secret(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    value = raw.strip()
+    if not value:
+        return None
+    if any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
+        raise IntegrationError("قيمة OAuth Client Secret يجب ألا تحتوي على مسافات أو أسطر جديدة.")
+    if len(value) < 4:
+        raise IntegrationError("قيمة OAuth Client Secret قصيرة جداً. تأكد من نسخها كاملة.")
+    return value
+
+
 def _validate_auth(
     *,
+    kind: str,
     auth_type: str,
     auth_header: str,
     auth_secret: str | None,
     existing_secret: str | None = None,
 ) -> tuple[str, str | None]:
     if auth_type == "none":
+        return "", None
+    if auth_type == "oauth":
+        if kind != "mcp":
+            raise IntegrationError("مصادقة OAuth عبر المتصفح متاحة لتكاملات MCP فقط.")
         return "", None
     secret = auth_secret if auth_secret is not None else existing_secret
     if auth_type == "bearer":
@@ -341,10 +379,22 @@ def create_integration(payload: IntegrationCreate) -> IntegrationOut:
     headers = validate_headers(payload.headers)
     secret = _clean_secret(payload.auth_secret)
     auth_header, auth_secret = _validate_auth(
+        kind=payload.kind,
         auth_type=payload.auth_type,
         auth_header=payload.auth_header,
         auth_secret=secret,
     )
+    oauth_client_id = ""
+    oauth_client_secret: str | None = None
+    oauth_client_source = ""
+    if payload.auth_type == "oauth":
+        oauth_client_id = _clean_oauth_client_id(payload.oauth_client_id)
+        oauth_client_secret = _clean_oauth_client_secret(payload.oauth_client_secret)
+        if oauth_client_secret and not oauth_client_id:
+            raise IntegrationError(
+                "أدخل OAuth Client ID مع Client Secret، أو اترك الحقلين فارغين ليُسجَّل العميل تلقائياً."
+            )
+        oauth_client_source = "manual" if oauth_client_id else ""
     common = _validate_common(
         kind=payload.kind,
         name=payload.name,
@@ -390,7 +440,135 @@ def create_integration(payload: IntegrationCreate) -> IntegrationOut:
         tools=tools,
         last_status="connected" if payload.kind == "rest" else "untested",
     )
+    if payload.auth_type == "oauth":
+        integration = (
+            store_update_oauth_fields(
+                integration.id,
+                oauth_client_id=oauth_client_id,
+                oauth_client_secret=oauth_client_secret,
+                oauth_client_source=oauth_client_source,
+            )
+            or integration
+        )
     return integration_public(integration)
+
+
+def _has_oauth_state(integration: StoredIntegration) -> bool:
+    return bool(
+        integration.auth_type == "oauth"
+        or integration.oauth_client_id
+        or integration.oauth_client_secret
+        or integration.oauth_client_source
+        or integration.oauth_access_token
+        or integration.oauth_refresh_token
+        or integration.oauth_token_endpoint
+    )
+
+
+def _resolve_oauth_update(
+    existing: StoredIntegration,
+    fields: dict[str, Any],
+    *,
+    new_auth_type: str,
+    endpoint_changed: bool,
+) -> tuple[dict[str, Any], bool, bool]:
+    """يحسب تغييرات OAuth عند التعديل.
+
+    يعيد: (حقول oauth_* الواجب تحديثها، هل مُسحت الرموز، هل يجب مسح إعداد OAuth بالكامل).
+    """
+    if new_auth_type != "oauth":
+        # تغيير طريقة المصادقة بعيداً عن OAuth يمسح كل بيانات OAuth المحفوظة.
+        return {}, False, _has_oauth_state(existing)
+
+    if existing.auth_type != "oauth":
+        client_id = _clean_oauth_client_id(fields.get("oauth_client_id") or "")
+        client_secret = _clean_oauth_client_secret(fields.get("oauth_client_secret"))
+        if client_secret and not client_id:
+            raise IntegrationError(
+                "أدخل OAuth Client ID مع Client Secret، أو اترك الحقلين فارغين ليُسجَّل العميل تلقائياً."
+            )
+        source = "manual" if client_id else ""
+        return (
+            {
+                "oauth_client_id": client_id,
+                "oauth_client_secret": client_secret,
+                "oauth_client_source": source,
+                "oauth_access_token": None,
+                "oauth_refresh_token": None,
+                "oauth_token_expires_at": None,
+                "oauth_scope": "",
+            },
+            True,
+            False,
+        )
+
+    client_id_provided = "oauth_client_id" in fields and fields["oauth_client_id"] is not None
+    client_id = (
+        _clean_oauth_client_id(fields["oauth_client_id"])
+        if client_id_provided
+        else existing.oauth_client_id
+    )
+    client_id_changed = client_id != existing.oauth_client_id
+    incoming_secret = _clean_oauth_client_secret(fields.get("oauth_client_secret"))
+    clear_secret = bool(fields.get("clear_oauth_client_secret"))
+    if incoming_secret and not client_id:
+        raise IntegrationError(
+            "أدخل OAuth Client ID مع Client Secret، أو اترك الحقلين فارغين ليُسجَّل العميل تلقائياً."
+        )
+
+    if client_id_changed:
+        client_secret = incoming_secret
+        source = "manual" if client_id else ""
+    else:
+        if incoming_secret is not None:
+            client_secret = incoming_secret
+        elif clear_secret:
+            client_secret = None
+        else:
+            client_secret = existing.oauth_client_secret
+        if not client_id:
+            client_secret = None
+            source = ""
+        else:
+            source = existing.oauth_client_source or "manual"
+            if source not in ("manual", "dynamic"):
+                source = "manual"
+
+    if endpoint_changed and existing.oauth_client_source == "dynamic":
+        # العميل المسجَّل تلقائياً مرتبط بخادم التفويض القديم؛ يُعاد تسجيله عند الربط.
+        client_id = ""
+        client_secret = None
+        source = ""
+
+    credentials_changed = (
+        client_id != existing.oauth_client_id
+        or client_secret != existing.oauth_client_secret
+        or source != existing.oauth_client_source
+    )
+    clear_tokens = credentials_changed or endpoint_changed
+    updates: dict[str, Any] = {}
+    if credentials_changed:
+        updates.update(
+            oauth_client_id=client_id,
+            oauth_client_secret=client_secret,
+            oauth_client_source=source,
+        )
+    if clear_tokens:
+        updates.update(
+            oauth_access_token=None,
+            oauth_refresh_token=None,
+            oauth_token_expires_at=None,
+            oauth_scope="",
+        )
+    if endpoint_changed:
+        # بيانات خادم التفويض مرتبطة بالعنوان القديم؛ تُكتشف من جديد عند الربط التالي.
+        updates.update(
+            oauth_token_endpoint="",
+            oauth_revocation_endpoint="",
+            oauth_resource="",
+            oauth_token_endpoint_auth_method="none",
+        )
+    return updates, clear_tokens, False
 
 
 def update_integration(integration_id: str, payload: IntegrationUpdate) -> IntegrationOut | None:
@@ -410,8 +588,8 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
         incoming_secret = _clean_secret(fields["auth_secret"])
     else:
         incoming_secret = None
-    if new_auth_type == "none":
-        # عند الانتقال إلى «دون مصادقة» تُمسح الأسرار القديمة.
+    if new_auth_type in ("none", "oauth"):
+        # عند الانتقال إلى «دون مصادقة» أو OAuth تُمسح الأسرار الثابتة القديمة.
         incoming_secret = None
         existing_secret_for_merge: str | None = None
     elif incoming_secret is not None:
@@ -426,6 +604,7 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
             existing.auth_secret if new_auth_type == existing.auth_type else None
         )
     auth_header, auth_secret = _validate_auth(
+        kind=existing.kind,
         auth_type=new_auth_type,
         auth_header=new_auth_header,
         auth_secret=incoming_secret,
@@ -445,6 +624,13 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
     approval_required = fields.get("approval_required", existing.approval_required)
     enabled = fields.get("enabled", existing.enabled)
 
+    oauth_updates, oauth_tokens_cleared, clear_oauth_all = _resolve_oauth_update(
+        existing,
+        fields,
+        new_auth_type=new_auth_type,
+        endpoint_changed=endpoint != existing.endpoint,
+    )
+
     old_names = _runtime_names(existing)
     connection_changed = (
         existing.kind == "mcp"
@@ -454,6 +640,7 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
             or auth_header != existing.auth_header
             or auth_secret != existing.auth_secret
             or headers != existing.headers
+            or oauth_tokens_cleared
         )
     )
     rest_config_changed = (
@@ -527,6 +714,15 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
     )
     if updated is None:
         return None
+    if clear_oauth_all:
+        updated = store_clear_oauth_configuration(integration_id) or updated
+    elif oauth_updates:
+        updated = store_update_oauth_fields(integration_id, **oauth_updates) or updated
+    if existing.kind == "mcp" and (connection_changed or clear_oauth_all):
+        # أي تغيير في الاتصال أو المصادقة يُلغي محاولات الربط المعلّقة حتى لا تُحفظ رموز قديمة.
+        from .oauth import cancel_flows_for_integration
+
+        cancel_flows_for_integration(integration_id)
     new_names = _runtime_names(updated)
     if old_names - new_names:
         remove_tools_from_agents(old_names - new_names)
@@ -534,6 +730,11 @@ def update_integration(integration_id: str, payload: IntegrationUpdate) -> Integ
 
 
 def delete_integration(integration_id: str) -> bool:
+    if get_integration(integration_id) is None:
+        return False
+    from .oauth import cancel_flows_for_integration
+
+    cancel_flows_for_integration(integration_id)
     deleted = store_delete_integration(integration_id)
     if deleted is None:
         return False

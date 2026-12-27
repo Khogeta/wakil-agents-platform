@@ -103,7 +103,8 @@ export interface ToolInfo {
 }
 
 export type IntegrationKind = "mcp" | "rest";
-export type IntegrationAuthType = "none" | "bearer" | "header";
+export type IntegrationAuthType = "none" | "bearer" | "header" | "oauth";
+export type OAuthFlowStatus = "idle" | "pending" | "exchanging" | "success" | "error" | "cancelled";
 
 export interface IntegrationTool {
   name: string;
@@ -125,6 +126,13 @@ export interface Integration {
   has_auth_secret: boolean;
   auth_secret_masked: string;
   headers: Record<string, string>;
+  oauth_connected: boolean;
+  oauth_has_refresh_token: boolean;
+  oauth_client_id: string;
+  oauth_has_client_secret: boolean;
+  oauth_client_source: string;
+  oauth_token_expires_at: string | null;
+  oauth_scope: string;
   rest_method: string;
   tool_name: string;
   tool_description: string;
@@ -148,6 +156,8 @@ export interface IntegrationPayload {
   auth_type: IntegrationAuthType;
   auth_header?: string;
   auth_secret?: string | null;
+  oauth_client_id?: string;
+  oauth_client_secret?: string | null;
   headers?: Record<string, string>;
   rest_method?: string;
   tool_name?: string;
@@ -159,6 +169,25 @@ export interface IntegrationPayload {
 
 export interface IntegrationUpdatePayload extends Partial<Omit<IntegrationPayload, "kind">> {
   clear_auth_secret?: boolean;
+  clear_oauth_client_secret?: boolean;
+}
+
+export interface OAuthStartResult {
+  integration_id: string;
+  state: string;
+  status: "pending";
+  authorization_url: string;
+  redirect_uri: string;
+  expires_in: number;
+  browser_opened: boolean;
+}
+
+export interface OAuthStatus {
+  integration_id: string;
+  state: string | null;
+  status: OAuthFlowStatus;
+  message: string;
+  authorization_url: string | null;
 }
 
 export interface IntegrationTestResult {

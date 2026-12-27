@@ -7,10 +7,12 @@ import {
   Clock,
   Eye,
   EyeOff,
+  ExternalLink,
   Globe,
   Info,
   KeyRound,
   Loader2,
+  LogIn,
   Pencil,
   Plug,
   PlugZap,
@@ -21,6 +23,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import type {
@@ -30,6 +33,7 @@ import type {
   IntegrationPayload,
   IntegrationTestResult,
   IntegrationUpdatePayload,
+  OAuthStatus,
 } from "../types";
 import { api, ApiError } from "../lib/api";
 import {
@@ -55,7 +59,7 @@ const GUIDE_STEPS = [
   {
     icon: Plug,
     title: "بروتوكول MCP",
-    text: "أضف خادم MCP عبر Streamable HTTP، ثم اختبر الاتصال ليتعرّف «وكيل» تلقائياً على أدوات الخادم ويضيفها إلى سجل الأدوات وأدوات الوكلاء.",
+    text: "أضف خادم MCP عبر Streamable HTTP، ثم اختبر الاتصال ليتعرّف «وكيل» تلقائياً على أدوات الخادم ويضيفها إلى سجل الأدوات وأدوات الوكلاء. ويدعم «وكيل» ربط الحساب عبر OAuth في المتصفح بتسجيل عميل تلقائي (DCR) أو Client ID وClient Secret يدويين لمزوّدين مثل Google Drive.",
   },
   {
     icon: Globe,
@@ -86,6 +90,8 @@ interface FormState {
   auth_type: IntegrationAuthType;
   auth_header: string;
   auth_secret: string;
+  oauth_client_id: string;
+  oauth_client_secret: string;
   headersText: string;
   rest_method: string;
   tool_name: string;
@@ -94,6 +100,7 @@ interface FormState {
   approval_required: boolean;
   enabled: boolean;
   clearSecret: boolean;
+  clearOauthSecret: boolean;
 }
 
 const EMPTY_FORM: FormState = {
@@ -104,6 +111,8 @@ const EMPTY_FORM: FormState = {
   auth_type: "none",
   auth_header: "X-API-Key",
   auth_secret: "",
+  oauth_client_id: "",
+  oauth_client_secret: "",
   headersText: "",
   rest_method: "POST",
   tool_name: "",
@@ -112,6 +121,7 @@ const EMPTY_FORM: FormState = {
   approval_required: true,
   enabled: true,
   clearSecret: false,
+  clearOauthSecret: false,
 };
 
 function parseHeaders(text: string): Record<string, string> {
@@ -168,6 +178,8 @@ function formFromIntegration(integration: Integration): FormState {
     auth_type: integration.auth_type,
     auth_header: integration.auth_header || "X-API-Key",
     auth_secret: "",
+    oauth_client_id: integration.oauth_client_id || "",
+    oauth_client_secret: "",
     headersText,
     rest_method: integration.rest_method || "POST",
     tool_name: integration.tool_name,
@@ -176,6 +188,7 @@ function formFromIntegration(integration: Integration): FormState {
     approval_required: integration.approval_required,
     enabled: integration.enabled,
     clearSecret: false,
+    clearOauthSecret: false,
   };
 }
 
@@ -199,9 +212,18 @@ function IntegrationCard({
   const [testResult, setTestResult] = useState<IntegrationTestResult | null>(null);
   const [error, setError] = useState("");
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState(false);
+  const [oauthFlow, setOauthFlow] = useState<OAuthStatus | null>(null);
+  const [oauthNotice, setOauthNotice] = useState<{
+    tone: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
 
   const isMcp = integration.kind === "mcp";
-  const busy = testing || toggling || deleting;
+  const isOAuth = integration.auth_type === "oauth";
+  const oauthPending =
+    oauthFlow?.status === "pending" || oauthFlow?.status === "exchanging";
+  const busy = testing || toggling || deleting || oauthBusy;
   const statusConnected = integration.enabled && integration.last_status === "connected";
   const statusError = integration.enabled && integration.last_status === "error";
   const tone = isMcp ? "violet" : "amber";
@@ -210,6 +232,164 @@ function IntegrationCard({
     ? `أدوات الخادم المكتشفة (${formatNumber(integration.tools_count)})`
     : "أداة REST المسجّلة";
   const hasTools = integration.tools.length > 0;
+
+  // عند فتح الصفحة أثناء وجود محاولة ربط جارية (مثلاً بعد إعادة تحميل) نستأنف عرضها ومتابعتها.
+  useEffect(() => {
+    if (!isOAuth) return;
+    let cancelled = false;
+    api
+      .oauthStatus(integration.id)
+      .then((status) => {
+        if (cancelled) return;
+        if (status.status === "pending" || status.status === "exchanging") {
+          setOauthFlow(status);
+        }
+      })
+      .catch(() => {
+        // تجاهل فشل الفحص الأولي؛ يمكن بدء الربط يدوياً.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOAuth, integration.id]);
+
+  // متابعة حالة التدفق الجاري كل 1.5 ثانية حتى ينجح الربط أو يفشل أو يُلغى.
+  useEffect(() => {
+    if (!oauthFlow || !oauthFlow.state) return;
+    if (oauthFlow.status !== "pending" && oauthFlow.status !== "exchanging") return;
+    let stopped = false;
+    const state = oauthFlow.state;
+    const timer = window.setInterval(() => {
+      api
+        .oauthStatus(integration.id, state)
+        .then(async (status) => {
+          if (stopped) return;
+          if (status.status === "pending" || status.status === "exchanging") {
+            setOauthFlow(status);
+            return;
+          }
+          window.clearInterval(timer);
+          if (status.status === "success") {
+            setOauthFlow(null);
+            setError("");
+            const message =
+              status.message || `تم ربط الحساب بنجاح وتفعيل التكامل «${integration.name}».`;
+            setOauthNotice({ tone: "success", message });
+            notify(message, "success");
+            await onChanged();
+            return;
+          }
+          if (status.status === "cancelled") {
+            setOauthFlow(null);
+            setOauthNotice({
+              tone: "info",
+              message: status.message || "أُلغي انتظار تسجيل الدخول عبر المتصفح.",
+            });
+            return;
+          }
+          setOauthFlow(null);
+          const message =
+            status.message || "تعذّر إكمال ربط الحساب عبر المتصفح. أعد المحاولة.";
+          setOauthNotice({ tone: "error", message });
+          setError(message);
+          notify(message, "error");
+          await onChanged();
+        })
+        .catch((err: unknown) => {
+          if (stopped) return;
+          window.clearInterval(timer);
+          setOauthFlow(null);
+          const message =
+            err instanceof ApiError
+              ? err.message
+              : "تعذّرت متابعة حالة ربط الحساب. حدّث الصفحة ثم أعد المحاولة.";
+          setError(message);
+        });
+    }, 1500);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [oauthFlow, integration.id, integration.name, onChanged, notify]);
+
+  const startOAuth = async () => {
+    setOauthBusy(true);
+    setError("");
+    setTestResult(null);
+    setOauthNotice(null);
+    try {
+      const result = await api.startOAuth(integration.id, {
+        open_browser: true,
+        return_origin: window.location.origin,
+      });
+      const pendingMessage = result.browser_opened
+        ? "فُتح المتصفح لتسجيل الدخول. أكمل تسجيل الدخول والموافقة ثم ستكتمل العودة تلقائياً إلى «وكيل»."
+        : "تعذّر فتح المتصفح تلقائياً. اضغط «فتح صفحة تسجيل الدخول» لإكمال الربط يدوياً.";
+      setOauthFlow({
+        integration_id: result.integration_id,
+        state: result.state,
+        status: "pending",
+        message: pendingMessage,
+        authorization_url: result.authorization_url,
+      });
+      notify(
+        result.browser_opened
+          ? `فُتح المتصفح لربط الحساب بالتكامل «${integration.name}». أكمل تسجيل الدخول ثم عُد إلى «وكيل».`
+          : "تعذّر فتح المتصفح تلقائياً؛ استخدم رابط «فتح صفحة تسجيل الدخول» الظاهر في البطاقة.",
+        "info",
+      );
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "تعذّر بدء ربط الحساب عبر OAuth. تحقق من العنوان وإعدادات العميل ثم أعد المحاولة.";
+      setError(message);
+      setOauthNotice({ tone: "error", message });
+    } finally {
+      setOauthBusy(false);
+    }
+  };
+
+  const cancelOAuth = async () => {
+    setOauthBusy(true);
+    setError("");
+    try {
+      const status = await api.cancelOAuth(integration.id);
+      setOauthFlow(null);
+      if (status.message) {
+        setOauthNotice({ tone: "info", message: status.message });
+      }
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "تعذّر إلغاء انتظار تسجيل الدخول.";
+      setError(message);
+    } finally {
+      setOauthBusy(false);
+    }
+  };
+
+  const disconnectOAuth = async () => {
+    setOauthBusy(true);
+    setError("");
+    setOauthNotice(null);
+    try {
+      const updated = await api.disconnectOAuth(integration.id);
+      setOauthFlow(null);
+      await onChanged();
+      notify(
+        `فُصل حساب OAuth عن التكامل «${updated.name}» ومُسحت رموزه المحلية. يمكنك إعادة الربط في أي وقت.`,
+        "success",
+      );
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "تعذّر فصل حساب OAuth. حاول مرة أخرى.";
+      setError(message);
+    } finally {
+      setOauthBusy(false);
+    }
+  };
 
   const test = async () => {
     setTesting(true);
@@ -283,6 +463,14 @@ function IntegrationCard({
           <span className="ready-pill is-disabled">
             <Power size={12} /> معطّل
           </span>
+        ) : oauthPending ? (
+          <span className="ready-pill is-warn">
+            <Loader2 size={12} className="spin" /> بانتظار تسجيل الدخول
+          </span>
+        ) : isOAuth && !integration.oauth_connected ? (
+          <span className="ready-pill is-warn">
+            <KeyRound size={12} /> غير مرتبط
+          </span>
         ) : statusConnected ? (
           <span className="ready-pill is-ready">
             <i /> متصل
@@ -317,7 +505,54 @@ function IntegrationCard({
       <div className="integration-security">
         <KeyRound size={15} />
         <div>
-          {integration.auth_type === "none" ? (
+          {integration.auth_type === "oauth" ? (
+            <>
+              {integration.oauth_connected ? (
+                <span>
+                  حساب OAuth مرتبط ومحفوظ محلياً
+                  {integration.oauth_has_refresh_token
+                    ? " مع رمز تجديد يُحدَّث تلقائياً قبل انتهاء الصلاحية."
+                    : " دون رمز تجديد؛ ستحتاج إلى إعادة الربط عند انتهاء صلاحية رمز الوصول."}
+                </span>
+              ) : (
+                <span>
+                  لم يُربط حساب OAuth بعد. اضغط «ربط الحساب عبر المتصفح» لتسجيل الدخول
+                  وتفعيل التكامل واكتشاف أدواته تلقائياً.
+                </span>
+              )}
+              {integration.oauth_token_expires_at && integration.oauth_connected && (
+                <small>
+                  صلاحية رمز الوصول حتى:{" "}
+                  <code dir="ltr">{formatDateTime(integration.oauth_token_expires_at)}</code>
+                </small>
+              )}
+              <small>
+                {integration.oauth_client_id ? (
+                  integration.oauth_client_source === "dynamic" ? (
+                    <>
+                      عميل OAuth مسجَّل تلقائياً (DCR):{" "}
+                      <code dir="ltr">{integration.oauth_client_id}</code>
+                    </>
+                  ) : (
+                    <>
+                      OAuth Client ID محفوظ محلياً:{" "}
+                      <code dir="ltr">{integration.oauth_client_id}</code>
+                      {integration.oauth_has_client_secret
+                        ? " · Client Secret محفوظ ومقنّع."
+                        : " · دون Client Secret."}
+                    </>
+                  )
+                ) : (
+                  "لم يُضبط OAuth Client ID؛ سيُستخدم التسجيل الديناميكي (DCR) إن كان الخادم يدعمه، أو أضفه من «تعديل الإعدادات»."
+                )}
+              </small>
+              {integration.oauth_scope && (
+                <small>
+                  النطاقات الممنوحة: <code dir="ltr">{integration.oauth_scope}</code>
+                </small>
+              )}
+            </>
+          ) : integration.auth_type === "none" ? (
             <span>دون مصادقة: لن يُرسل أي رمز إلى الخدمة الخارجية.</span>
           ) : integration.has_auth_secret ? (
             <span>
@@ -344,6 +579,61 @@ function IntegrationCard({
             <strong>آخر محاولة اتصال فشلت</strong>
             <p>{integration.last_error}</p>
           </div>
+        </div>
+      )}
+
+      {isOAuth && oauthPending && oauthFlow && (
+        <div className="oauth-pending" role="status" aria-live="polite">
+          <span className="oauth-pending-icon" aria-hidden="true">
+            <Loader2 size={20} className="spin" />
+          </span>
+          <div className="oauth-pending-body">
+            <strong>بانتظار تسجيل الدخول في المتصفح</strong>
+            <p>{oauthFlow.message}</p>
+            <small>
+              أبقِ هذه الصفحة مفتوحة؛ تُتابع الحالة تلقائياً وتُفعَّل الأدوات فور إكمال تسجيل
+              الدخول. إن أُغلق المتصفح قبل إكمال الربط فاستخدم الرابط أدناه.
+            </small>
+            <div className="oauth-pending-actions">
+              {oauthFlow.authorization_url && (
+                <a
+                  className="btn btn-primary btn-small"
+                  href={oauthFlow.authorization_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={14} /> فتح صفحة تسجيل الدخول
+                </a>
+              )}
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                onClick={() => void cancelOAuth()}
+                disabled={oauthBusy}
+              >
+                {oauthBusy ? <Loader2 size={14} className="spin" /> : <X size={14} />}
+                إلغاء الانتظار
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {oauthNotice && (
+        <div
+          className={`provider-test-result ${
+            oauthNotice.tone === "error" ? "is-fail" : "is-ok"
+          }`}
+          role="status"
+        >
+          <span className="provider-test-line">
+            {oauthNotice.tone === "error" ? (
+              <AlertTriangle size={15} />
+            ) : (
+              <CheckCircle2 size={15} />
+            )}
+            <span>{oauthNotice.message}</span>
+          </span>
         </div>
       )}
 
@@ -465,11 +755,50 @@ function IntegrationCard({
       )}
 
       <div className="integration-actions">
+        {isOAuth && !oauthPending && (
+          integration.oauth_connected ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost btn-small"
+                onClick={() => void startOAuth()}
+                disabled={busy}
+              >
+                {oauthBusy ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                إعادة ربط الحساب
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-small oauth-disconnect-btn"
+                onClick={() => void disconnectOAuth()}
+                disabled={busy}
+              >
+                {oauthBusy ? <Loader2 size={14} className="spin" /> : <Unlink size={14} />}
+                فصل الحساب
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-small"
+              onClick={() => void startOAuth()}
+              disabled={busy}
+            >
+              {oauthBusy ? <Loader2 size={14} className="spin" /> : <LogIn size={14} />}
+              ربط الحساب عبر المتصفح
+            </button>
+          )
+        )}
         <button
           type="button"
           className="btn btn-primary btn-small"
           onClick={() => void test()}
-          disabled={busy}
+          disabled={busy || oauthPending || (isOAuth && !integration.oauth_connected)}
+          title={
+            isOAuth && !integration.oauth_connected
+              ? "اربط حساب OAuth أولاً قبل اختبار الاتصال"
+              : undefined
+          }
         >
           {testing ? <Loader2 size={14} className="spin" /> : <PlugZap size={14} />}
           اختبار الاتصال
@@ -529,6 +858,7 @@ function IntegrationModal({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [showSecret, setShowSecret] = useState(false);
+  const [showOauthSecret, setShowOauthSecret] = useState(false);
   const isEdit = Boolean(integration);
 
   useEffect(() => {
@@ -541,6 +871,7 @@ function IntegrationModal({
     setError("");
     setSaving(false);
     setShowSecret(false);
+    setShowOauthSecret(false);
   }, [open, integration, initialKind]);
 
   useEffect(() => {
@@ -572,6 +903,8 @@ function IntegrationModal({
       auth_type: "none",
       auth_header: "X-API-Key",
       auth_secret: "",
+      oauth_client_id: "",
+      oauth_client_secret: "",
       headersText: "",
       rest_method: kind === "rest" ? "POST" : "GET",
       tool_name: "",
@@ -579,6 +912,7 @@ function IntegrationModal({
       input_schema: EMPTY_SCHEMA_TEXT,
       approval_required: true,
       clearSecret: false,
+      clearOauthSecret: false,
     }));
     setError("");
   };
@@ -631,7 +965,7 @@ function IntegrationModal({
       Boolean(integration?.has_auth_secret) &&
       form.auth_type === integration?.auth_type &&
       !form.clearSecret;
-    if (form.auth_type !== "none") {
+    if (form.auth_type !== "none" && form.auth_type !== "oauth") {
       if (!secret && !keepsExistingSecret) {
         setError(
           form.auth_type === "header"
@@ -646,6 +980,35 @@ function IntegrationModal({
       }
       if (secret && /\s/.test(secret)) {
         setError("قيمة المصادقة يجب ألا تحتوي على مسافات أو أسطر جديدة.");
+        return;
+      }
+    }
+
+    const oauthClientId = form.oauth_client_id.trim();
+    const oauthClientSecret = form.oauth_client_secret.trim();
+    if (form.auth_type === "oauth") {
+      if (form.kind !== "mcp") {
+        setError("مصادقة OAuth عبر المتصفح متاحة لتكاملات MCP فقط.");
+        return;
+      }
+      if (/\s/.test(oauthClientId)) {
+        setError(
+          "OAuth Client ID يجب ألا يحتوي على مسافات أو أسطر جديدة؛ انسخه كاملاً من مزوّد الخدمة.",
+        );
+        return;
+      }
+      if (oauthClientSecret && !oauthClientId) {
+        setError(
+          "أدخل OAuth Client ID مع Client Secret، أو اترك الحقلين فارغين ليُسجَّل العميل تلقائياً (DCR).",
+        );
+        return;
+      }
+      if (oauthClientSecret && /\s/.test(oauthClientSecret)) {
+        setError("OAuth Client Secret يجب ألا يحتوي على مسافات أو أسطر جديدة.");
+        return;
+      }
+      if (oauthClientSecret && oauthClientSecret.length < 4) {
+        setError("قيمة OAuth Client Secret قصيرة جداً. تأكد من نسخها كاملة.");
         return;
       }
     }
@@ -665,7 +1028,11 @@ function IntegrationModal({
         approval_required: form.approval_required,
         enabled: form.enabled,
       };
-      if (secret) basePayload.auth_secret = secret;
+      if (secret && form.auth_type !== "oauth") basePayload.auth_secret = secret;
+      if (form.auth_type === "oauth") {
+        basePayload.oauth_client_id = oauthClientId;
+        if (oauthClientSecret) basePayload.oauth_client_secret = oauthClientSecret;
+      }
       if (form.kind === "rest") {
         basePayload.rest_method = form.rest_method;
         basePayload.tool_name = form.tool_name.trim();
@@ -678,7 +1045,10 @@ function IntegrationModal({
         const { kind: _kind, ...updatePayload } = basePayload;
         void _kind;
         const changes: IntegrationUpdatePayload = updatePayload;
-        if (form.clearSecret) changes.clear_auth_secret = true;
+        if (form.clearSecret && form.auth_type !== "oauth") changes.clear_auth_secret = true;
+        if (form.auth_type === "oauth" && form.clearOauthSecret) {
+          changes.clear_oauth_client_secret = true;
+        }
         saved = await api.updateIntegration(integration.id, changes);
       } else {
         saved = await api.createIntegration(basePayload);
@@ -695,6 +1065,7 @@ function IntegrationModal({
     }
   };
 
+  const oauthClientIdDraft = form.oauth_client_id.trim();
   const keepsSavedSecret =
     isEdit &&
     Boolean(integration?.has_auth_secret) &&
@@ -875,7 +1246,15 @@ function IntegrationModal({
                   <option value="none">دون مصادقة</option>
                   <option value="bearer">رمز Bearer (ترويسة Authorization)</option>
                   <option value="header">ترويسة مخصصة (مثل X-API-Key)</option>
+                  {form.kind === "mcp" && (
+                    <option value="oauth">OAuth عبر المتصفح (ربط حساب MCP)</option>
+                  )}
                 </select>
+                {form.auth_type === "oauth" && (
+                  <span className="field-hint">
+                    تسجيل الدخول يتم في المتصفح ولا يُحفظ أي رمز وصول يدوياً في النموذج.
+                  </span>
+                )}
               </div>
               {form.auth_type === "header" && (
                 <div className="field">
@@ -895,7 +1274,7 @@ function IntegrationModal({
               )}
             </div>
 
-            {form.auth_type !== "none" && (
+            {form.auth_type !== "none" && form.auth_type !== "oauth" && (
               <div className="field">
                 <label htmlFor="integration-auth-secret">قيمة المصادقة السرية</label>
                 <div className="secret-input">
@@ -927,20 +1306,134 @@ function IntegrationModal({
               </div>
             )}
 
-            {isEdit && integration?.has_auth_secret && form.auth_type !== "none" && (
-              <label className="integration-check">
-                <input
-                  type="checkbox"
-                  checked={form.clearSecret}
-                  onChange={(event) => update("clearSecret", event.target.checked)}
-                />
-                <span>
-                  مسح رمز المصادقة المحفوظ نهائياً
-                  {form.clearSecret && (
-                    <small> يتطلب إدخال رمز جديد أو اختيار «دون مصادقة» قبل الحفظ.</small>
-                  )}
-                </span>
-              </label>
+            {isEdit &&
+              integration?.has_auth_secret &&
+              form.auth_type !== "none" &&
+              form.auth_type !== "oauth" && (
+                <label className="integration-check">
+                  <input
+                    type="checkbox"
+                    checked={form.clearSecret}
+                    onChange={(event) => update("clearSecret", event.target.checked)}
+                  />
+                  <span>
+                    مسح رمز المصادقة المحفوظ نهائياً
+                    {form.clearSecret && (
+                      <small> يتطلب إدخال رمز جديد أو اختيار «دون مصادقة» قبل الحفظ.</small>
+                    )}
+                  </span>
+                </label>
+              )}
+
+            {form.auth_type === "oauth" && (
+              <div className="oauth-config">
+                <div className="provider-note oauth-help">
+                  <Info size={16} />
+                  <div>
+                    <p>
+                      إذا كان خادم MCP يدعم التسجيل الديناميكي لعملاء OAuth (DCR) فاترك
+                      حقلي Client ID وClient Secret فارغين؛ يسجّل «وكيل» عميلاً تلقائياً
+                      ويبدأ تسجيل الدخول في المتصفح بأمان عبر PKCE.
+                    </p>
+                    <small>
+                      لمزوّدي خدمات مثل Google Drive (لا يدعم DCR): أنشئ عميل OAuth من
+                      نوع «تطبيق سطح مكتب — Desktop app» في لوحة تحكم المزوّد (مثلاً Google
+                      Cloud مع تفعيل Google Drive API)، ثم انسخ OAuth Client ID وClient
+                      Secret إلى الحقلين أدناه. لا تحتاج إلى تسجيل عنوان إعادة توجيه
+                      يدوياً؛ يستخدم «وكيل» مؤقتاً العنوان المحلي
+                      <code dir="ltr"> http://127.0.0.1:&lt;port&gt;/callback</code>.
+                    </small>
+                  </div>
+                </div>
+                <div className="field-grid two">
+                  <div className="field">
+                    <label htmlFor="integration-oauth-client-id">
+                      OAuth Client ID (اختياري)
+                    </label>
+                    <input
+                      id="integration-oauth-client-id"
+                      className="text-input"
+                      dir="ltr"
+                      value={form.oauth_client_id}
+                      onChange={(event) => update("oauth_client_id", event.target.value)}
+                      placeholder="اتركه فارغاً للتسجيل التلقائي DCR"
+                      maxLength={512}
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    <span className="field-hint">
+                      يُحفظ محلياً في قاعدة SQLite ولا يُعرض في أي مكان عام.
+                    </span>
+                  </div>
+                  <div className="field">
+                    <label htmlFor="integration-oauth-client-secret">
+                      OAuth Client Secret (اختياري)
+                    </label>
+                    <div className="secret-input">
+                      <input
+                        id="integration-oauth-client-secret"
+                        className="text-input"
+                        type={showOauthSecret ? "text" : "password"}
+                        dir="ltr"
+                        value={form.oauth_client_secret}
+                        onChange={(event) =>
+                          update("oauth_client_secret", event.target.value)
+                        }
+                        placeholder={
+                          isEdit &&
+                          integration?.oauth_has_client_secret &&
+                          integration.oauth_client_id === oauthClientIdDraft
+                            ? "اتركه فارغاً للإبقاء على السر المحفوظ"
+                            : "قيمة Client Secret إن تطلبها المزوّد"
+                        }
+                        maxLength={2048}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn secret-toggle"
+                        onClick={() => setShowOauthSecret((value) => !value)}
+                        aria-label={
+                          showOauthSecret
+                            ? "إخفاء OAuth Client Secret"
+                            : "إظهار OAuth Client Secret"
+                        }
+                      >
+                        {showOauthSecret ? <EyeOff size={17} /> : <Eye size={17} />}
+                      </button>
+                    </div>
+                    <span className="field-hint">
+                      {isEdit && integration?.oauth_has_client_secret
+                        ? "Client Secret الحالي محفوظ ومقنّع؛ أدخل قيمة جديدة فقط لاستبداله."
+                        : "يُحفظ محلياً في قاعدة SQLite ولا يُعاد كاملاً بعد الحفظ."}
+                    </span>
+                  </div>
+                </div>
+                {isEdit && integration?.oauth_has_client_secret && (
+                  <label className="integration-check">
+                    <input
+                      type="checkbox"
+                      checked={form.clearOauthSecret}
+                      onChange={(event) => update("clearOauthSecret", event.target.checked)}
+                    />
+                    <span>
+                      مسح OAuth Client Secret المحفوظ
+                      <small>
+                        {" "}
+                        يؤدي مسح بيانات العميل أو تغييرها أو تغيير عنوان الخادم إلى فصل
+                        الحساب الحالي ومسح رموزه المحلية.
+                      </small>
+                    </span>
+                  </label>
+                )}
+                {isEdit && integration?.oauth_connected && (
+                  <p className="field-hint">
+                    الحساب مرتبط حالياً عبر OAuth. تعديل Client ID/Secret أو عنوان الخادم
+                    يفصل الحساب ويطلب إعادة الربط من بطاقة التكامل بعد الحفظ.
+                  </p>
+                )}
+              </div>
             )}
 
             <div className="field">
@@ -1056,7 +1549,9 @@ function IntegrationModal({
                   </p>
                   <small>
                     احفظ التكامل أولاً، ثم اضغط «اختبار الاتصال» في بطاقته ليتم تهيئة الجلسة
-                    واستدعاء tools/list وتسجيل الأدوات في كتالوج الأدوات وصفحة الوكلاء.
+                    واستدعاء tools/list وتسجيل الأدوات في كتالوج الأدوات وصفحة الوكلاء. إذا
+                    اخترت «OAuth عبر المتصفح» فابدأ الربط من بطاقة التكامل بعد الحفظ لتسجيل
+                    الدخول وتفعيل الأدوات تلقائياً.
                   </small>
                 </div>
               </div>
@@ -1172,7 +1667,9 @@ export function IntegrationsPage({
     if (mode === "create") {
       notify(
         saved.kind === "mcp"
-          ? `أُضيف التكامل «${saved.name}». اضغط «اختبار الاتصال» لاكتشاف أدوات خادم MCP.`
+          ? saved.auth_type === "oauth"
+            ? `أُضيف التكامل «${saved.name}». اضغط «ربط الحساب عبر المتصفح» في بطاقته لتسجيل الدخول وتفعيل الأدوات.`
+            : `أُضيف التكامل «${saved.name}». اضغط «اختبار الاتصال» لاكتشاف أدوات خادم MCP.`
           : `أُضيف تكامل REST «${saved.name}» وأصبحت أداته متاحة في سجل الأدوات.`,
         "success",
       );

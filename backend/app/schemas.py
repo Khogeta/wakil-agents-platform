@@ -252,11 +252,18 @@ class IntegrationOut(BaseModel):
     description: str = ""
     kind: Literal["mcp", "rest"]
     endpoint: str
-    auth_type: Literal["none", "bearer", "header"] = "none"
+    auth_type: Literal["none", "bearer", "header", "oauth"] = "none"
     auth_header: str = ""
     has_auth_secret: bool = False
     auth_secret_masked: str = ""
     headers: dict[str, str] = Field(default_factory=dict)
+    oauth_connected: bool = False
+    oauth_has_refresh_token: bool = False
+    oauth_client_id: str = ""
+    oauth_has_client_secret: bool = False
+    oauth_client_source: str = ""
+    oauth_token_expires_at: str | None = None
+    oauth_scope: str = ""
     rest_method: str = "GET"
     tool_name: str = ""
     tool_description: str = ""
@@ -277,9 +284,11 @@ class IntegrationCreate(BaseModel):
     description: str = Field(default="", max_length=400)
     kind: Literal["mcp", "rest"]
     endpoint: str = Field(min_length=8, max_length=500)
-    auth_type: Literal["none", "bearer", "header"] = "none"
+    auth_type: Literal["none", "bearer", "header", "oauth"] = "none"
     auth_header: str = Field(default="X-API-Key", max_length=80)
     auth_secret: str | None = Field(default=None, max_length=2048)
+    oauth_client_id: str = Field(default="", max_length=512)
+    oauth_client_secret: str | None = Field(default=None, max_length=2048)
     headers: dict[str, str] = Field(default_factory=dict)
     rest_method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] = "GET"
     tool_name: str = Field(default="", max_length=48)
@@ -293,10 +302,13 @@ class IntegrationUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=80)
     description: str | None = Field(default=None, max_length=400)
     endpoint: str | None = Field(default=None, min_length=8, max_length=500)
-    auth_type: Literal["none", "bearer", "header"] | None = None
+    auth_type: Literal["none", "bearer", "header", "oauth"] | None = None
     auth_header: str | None = Field(default=None, max_length=80)
     auth_secret: str | None = Field(default=None, max_length=2048)
     clear_auth_secret: bool = False
+    oauth_client_id: str | None = Field(default=None, max_length=512)
+    oauth_client_secret: str | None = Field(default=None, max_length=2048)
+    clear_oauth_client_secret: bool = False
     headers: dict[str, str] | None = None
     rest_method: Literal["GET", "POST", "PUT", "PATCH", "DELETE"] | None = None
     tool_name: str | None = Field(default=None, max_length=48)
@@ -312,6 +324,31 @@ class IntegrationTestOut(BaseModel):
     latency_ms: int = 0
     tools: list[IntegrationToolOut] = Field(default_factory=list)
     tools_count: int = 0
+
+
+class OAuthStartIn(BaseModel):
+    """خيارات بدء ربط حساب MCP عبر المتصفح."""
+
+    open_browser: bool = True
+    return_origin: str = Field(default="", max_length=500)
+
+
+class OAuthStartOut(BaseModel):
+    integration_id: str
+    state: str
+    status: Literal["pending"] = "pending"
+    authorization_url: str
+    redirect_uri: str
+    expires_in: int
+    browser_opened: bool = False
+
+
+class OAuthStatusOut(BaseModel):
+    integration_id: str
+    state: str | None = None
+    status: Literal["idle", "pending", "exchanging", "success", "error", "cancelled"] = "idle"
+    message: str = ""
+    authorization_url: str | None = None
 
 
 class RunApprovalIn(BaseModel):

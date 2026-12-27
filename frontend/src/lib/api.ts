@@ -6,6 +6,8 @@ import type {
   IntegrationPayload,
   IntegrationTestResult,
   IntegrationUpdatePayload,
+  OAuthStartResult,
+  OAuthStatus,
   Provider,
   ProviderSettingsPayload,
   ProviderTestResult,
@@ -81,6 +83,25 @@ export const api = {
     request<{ message: string }>(`/integrations/${id}`, { method: "DELETE" }),
   testIntegration: (id: string) =>
     request<IntegrationTestResult>(`/integrations/${id}/test`, { method: "POST" }),
+  startOAuth: (
+    id: string,
+    options: { open_browser?: boolean; return_origin?: string } = {},
+  ) =>
+    request<OAuthStartResult>(`/integrations/${id}/oauth/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        open_browser: options.open_browser ?? true,
+        return_origin: options.return_origin ?? window.location.origin,
+      }),
+    }),
+  oauthStatus: (id: string, state?: string) => {
+    const query = state ? `?state=${encodeURIComponent(state)}` : "";
+    return request<OAuthStatus>(`/integrations/${id}/oauth/status${query}`);
+  },
+  cancelOAuth: (id: string) =>
+    request<OAuthStatus>(`/integrations/${id}/oauth/cancel`, { method: "POST" }),
+  disconnectOAuth: (id: string) =>
+    request<Integration>(`/integrations/${id}/oauth/disconnect`, { method: "POST" }),
   skills: () => request<SkillCatalog>("/skills"),
   reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),
   stats: () => request<Stats>("/stats"),

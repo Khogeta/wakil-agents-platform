@@ -109,6 +109,7 @@ export function integrationKindLabel(kind: string): string {
 export function authTypeLabel(authType: string): string {
   if (authType === "bearer") return "رمز Bearer";
   if (authType === "header") return "ترويسة مخصصة";
+  if (authType === "oauth") return "OAuth عبر المتصفح";
   return "دون مصادقة";
 }
 

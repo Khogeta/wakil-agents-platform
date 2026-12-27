@@ -36,6 +36,17 @@ class StoredIntegration:
     last_status: str = "untested"
     last_error: str = ""
     last_tested_at: str | None = None
+    oauth_client_id: str = ""
+    oauth_client_secret: str | None = None
+    oauth_client_source: str = ""
+    oauth_access_token: str | None = None
+    oauth_refresh_token: str | None = None
+    oauth_token_expires_at: str | None = None
+    oauth_scope: str = ""
+    oauth_token_endpoint: str = ""
+    oauth_revocation_endpoint: str = ""
+    oauth_resource: str = ""
+    oauth_token_endpoint_auth_method: str = "none"
     created_at: str = ""
     updated_at: str = ""
 
@@ -80,6 +91,17 @@ def _row_to_integration(row: sqlite3.Row) -> StoredIntegration:
         last_status=row["last_status"] or "untested",
         last_error=row["last_error"] or "",
         last_tested_at=row["last_tested_at"],
+        oauth_client_id=row["oauth_client_id"] or "",
+        oauth_client_secret=row["oauth_client_secret"] or None,
+        oauth_client_source=row["oauth_client_source"] or "",
+        oauth_access_token=row["oauth_access_token"] or None,
+        oauth_refresh_token=row["oauth_refresh_token"] or None,
+        oauth_token_expires_at=row["oauth_token_expires_at"],
+        oauth_scope=row["oauth_scope"] or "",
+        oauth_token_endpoint=row["oauth_token_endpoint"] or "",
+        oauth_revocation_endpoint=row["oauth_revocation_endpoint"] or "",
+        oauth_resource=row["oauth_resource"] or "",
+        oauth_token_endpoint_auth_method=row["oauth_token_endpoint_auth_method"] or "none",
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -251,6 +273,168 @@ def set_integration_probe(
         last_error=last_error,
         last_tested_at=now_iso(),
     )
+
+
+_OAUTH_COLUMN_NAMES = frozenset(
+    {
+        "oauth_client_id",
+        "oauth_client_secret",
+        "oauth_client_source",
+        "oauth_access_token",
+        "oauth_refresh_token",
+        "oauth_token_expires_at",
+        "oauth_scope",
+        "oauth_token_endpoint",
+        "oauth_revocation_endpoint",
+        "oauth_resource",
+        "oauth_token_endpoint_auth_method",
+    }
+)
+
+
+def update_integration_oauth(integration_id: str, **fields: Any) -> StoredIntegration | None:
+    """يحدّث حقول OAuth فقط دون المساس بإعدادات التكامل الأخرى.
+
+    القيم المسموحة هي أعمدة oauth_* المعروفة فقط؛ تُمرَّر None لمسح قيمة نصية.
+    """
+    updates = {key: value for key, value in fields.items() if key in _OAUTH_COLUMN_NAMES}
+    if not updates:
+        return get_integration(integration_id)
+    if get_integration(integration_id) is None:
+        return None
+    assignments = ", ".join(f"{column} = ?" for column in updates)
+    values = list(updates.values())
+    with get_db() as conn:
+        conn.execute(
+            f"UPDATE integrations SET {assignments}, updated_at = ? WHERE id = ?",
+            (*values, now_iso(), integration_id),
+        )
+    return get_integration(integration_id)
+
+
+def clear_oauth_tokens(
+    integration_id: str,
+    *,
+    last_status: str | None = None,
+    last_error: str | None = None,
+    enabled: bool | None = None,
+) -> StoredIntegration | None:
+    """يمسح رموز OAuth مع الإبقاء على بيانات العميل المسجّل وإعدادات التكامل."""
+    updated = update_integration_oauth(
+        integration_id,
+        oauth_access_token=None,
+        oauth_refresh_token=None,
+        oauth_token_expires_at=None,
+        oauth_scope="",
+    )
+    if updated is None:
+        return None
+    if last_status is not None or last_error is not None or enabled is not None:
+        with get_db() as conn:
+            assignments: list[str] = []
+            values: list[Any] = []
+            if last_status is not None:
+                assignments.append("last_status = ?")
+                values.append(last_status)
+            if last_error is not None:
+                assignments.append("last_error = ?")
+                values.append(last_error)
+            if enabled is not None:
+                assignments.append("enabled = ?")
+                values.append(1 if enabled else 0)
+            conn.execute(
+                f"UPDATE integrations SET {', '.join(assignments)}, updated_at = ? WHERE id = ?",
+                (*values, now_iso(), integration_id),
+            )
+    return get_integration(integration_id)
+
+
+def save_oauth_connection(
+    integration_id: str,
+    *,
+    client_id: str,
+    client_secret: str | None,
+    client_source: str,
+    token_endpoint_auth_method: str,
+    access_token: str,
+    refresh_token: str | None,
+    expires_at: str | None,
+    scope: str,
+    token_endpoint: str,
+    revocation_endpoint: str,
+    resource: str,
+) -> StoredIntegration | None:
+    """يحفظ نتيجة ربط OAuth كاملة ويُفعّل التكامل ويصفّر حالة الفحص."""
+    if get_integration(integration_id) is None:
+        return None
+    with get_db() as conn:
+        conn.execute(
+            """
+            UPDATE integrations SET
+                oauth_client_id = ?, oauth_client_secret = ?, oauth_client_source = ?,
+                oauth_token_endpoint_auth_method = ?, oauth_access_token = ?,
+                oauth_refresh_token = ?, oauth_token_expires_at = ?, oauth_scope = ?,
+                oauth_token_endpoint = ?, oauth_revocation_endpoint = ?, oauth_resource = ?,
+                enabled = 1, last_status = 'untested', last_error = '', updated_at = ?
+            WHERE id = ?
+            """,
+            (
+                client_id,
+                client_secret,
+                client_source,
+                token_endpoint_auth_method,
+                access_token,
+                refresh_token,
+                expires_at,
+                scope,
+                token_endpoint,
+                revocation_endpoint,
+                resource,
+                now_iso(),
+                integration_id,
+            ),
+        )
+    return get_integration(integration_id)
+
+
+def clear_oauth_configuration(
+    integration_id: str,
+    *,
+    last_status: str | None = None,
+    last_error: str | None = None,
+) -> StoredIntegration | None:
+    """يمسح كل بيانات OAuth (العميل والرموز) عند تغيير نوع المصادقة أو العنوان."""
+    if get_integration(integration_id) is None:
+        return None
+    with get_db() as conn:
+        assignments = [
+            "oauth_client_id = ''",
+            "oauth_client_secret = NULL",
+            "oauth_client_source = ''",
+            "oauth_access_token = NULL",
+            "oauth_refresh_token = NULL",
+            "oauth_token_expires_at = NULL",
+            "oauth_scope = ''",
+            "oauth_token_endpoint = ''",
+            "oauth_revocation_endpoint = ''",
+            "oauth_resource = ''",
+            "oauth_token_endpoint_auth_method = 'none'",
+        ]
+        values: list[Any] = []
+        if last_status is not None:
+            assignments.append("last_status = ?")
+            values.append(last_status)
+        if last_error is not None:
+            assignments.append("last_error = ?")
+            values.append(last_error)
+        assignments.append("updated_at = ?")
+        values.append(now_iso())
+        values.append(integration_id)
+        conn.execute(
+            f"UPDATE integrations SET {', '.join(assignments)} WHERE id = ?",
+            tuple(values),
+        )
+    return get_integration(integration_id)
 
 
 def delete_integration(integration_id: str) -> StoredIntegration | None:

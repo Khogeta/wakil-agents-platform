@@ -356,13 +356,20 @@ class McpHttpClient:
 
     CLIENT_PROTOCOL = "2025-06-18"
 
-    def __init__(self, integration: StoredIntegration, *, timeout: float = DEFAULT_TIMEOUT) -> None:
+    def __init__(
+        self,
+        integration: StoredIntegration,
+        *,
+        timeout: float = DEFAULT_TIMEOUT,
+        access_token: str | None = None,
+    ) -> None:
         self.integration = integration
         self.timeout = timeout
         self._request_id = 0
         self._session_id: str | None = None
         self._protocol = self.CLIENT_PROTOCOL
         self._client: httpx.Client | None = None
+        self._access_token = access_token
 
     def _headers(self, *, extra: dict[str, str] | None = None) -> dict[str, str]:
         headers = {
@@ -376,6 +383,9 @@ class McpHttpClient:
                 headers={},
             ),
         }
+        if self.integration.auth_type == "oauth" and self._access_token:
+            # رمز OAuth يُدار محلياً ويتجدد تلقائياً؛ لا يُسمح لترويسة مخصصة بتجاوزه.
+            headers["Authorization"] = f"Bearer {self._access_token}"
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
         if self._protocol:
@@ -386,7 +396,19 @@ class McpHttpClient:
 
     def _describe_http_error(self, response: httpx.Response) -> str:
         status_code = response.status_code
-        if status_code in (401, 403):
+        if status_code == 401:
+            if self.integration.auth_type == "oauth":
+                return (
+                    "انتهت صلاحية ربط الحساب عبر OAuth أو رفضه خادم MCP. "
+                    "أعد ربط الحساب من صفحة «التكاملات»."
+                )
+            return "رفض خادم MCP بيانات المصادقة. تحقق من المفتاح أو الترويسة."
+        if status_code == 403:
+            if self.integration.auth_type == "oauth":
+                return (
+                    "رفض خادم MCP صلاحيات الحساب المرتبط (HTTP 403). تحقق من النطاقات "
+                    "الممنوحة أو أعد الربط بحساب يملك الصلاحية."
+                )
             return "رفض خادم MCP بيانات المصادقة. تحقق من المفتاح أو الترويسة."
         if status_code == 404:
             return "عنوان خادم MCP غير موجود (404). تحقق من المسار الكامل لعنوان البروتوكول."
@@ -401,15 +423,10 @@ class McpHttpClient:
             return f"رفض خادم MCP الطلب (HTTP {status_code}): {body[:220]}"
         return f"رفض خادم MCP الطلب (HTTP {status_code})."
 
-    def _post(
-        self,
-        payload: dict[str, Any],
-        *,
-        expect_response: bool = True,
-    ) -> tuple[dict[str, Any] | None, httpx.Response]:
+    def _send_post(self, payload: dict[str, Any]) -> httpx.Response:
         assert self._client is not None
         try:
-            response = self._client.post(
+            return self._client.post(
                 self.integration.endpoint,
                 json=payload,
                 headers=self._headers(),
@@ -420,6 +437,29 @@ class McpHttpClient:
             raise IntegrationError(
                 "تعذّر الاتصال بخادم MCP. تحقق من العنوان ومن الاتصال بالشبكة."
             ) from exc
+
+    def _post(
+        self,
+        payload: dict[str, Any],
+        *,
+        expect_response: bool = True,
+    ) -> tuple[dict[str, Any] | None, httpx.Response]:
+        response = self._send_post(payload)
+        if (
+            response.status_code == 401
+            and self.integration.auth_type == "oauth"
+            and self._access_token
+        ):
+            # الرمز انتهت صلاحيته أو أُبطل: نجدّده مرة واحدة ثم نعيد المحاولة.
+            from .oauth import refresh_oauth_token
+
+            new_token = refresh_oauth_token(
+                self.integration.id,
+                failed_access_token=self._access_token,
+            )
+            if new_token:
+                self._access_token = new_token
+                response = self._send_post(payload)
         if response.status_code >= 400:
             raise IntegrationError(self._describe_http_error(response))
         if not expect_response:
@@ -533,14 +573,24 @@ class McpHttpClient:
             self._client = None
 
 
+def _mcp_access_token(integration: StoredIntegration) -> str | None:
+    if integration.auth_type != "oauth":
+        return None
+    from .oauth import get_valid_access_token
+
+    return get_valid_access_token(integration)
+
+
 def discover_mcp_tools(integration: StoredIntegration) -> list[dict[str, Any]]:
-    with McpHttpClient(integration) as client:
+    access_token = _mcp_access_token(integration)
+    with McpHttpClient(integration, access_token=access_token) as client:
         client.initialize()
         return client.list_tools()
 
 
 def call_mcp_tool(integration: StoredIntegration, original_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    with McpHttpClient(integration) as client:
+    access_token = _mcp_access_token(integration)
+    with McpHttpClient(integration, access_token=access_token) as client:
         client.initialize()
         return client.call_tool(original_name, arguments)
 
