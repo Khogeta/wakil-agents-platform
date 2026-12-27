@@ -1,18 +1,13 @@
 import { useState } from "react";
 import {
-  BookOpen,
   Calculator,
-  CheckCircle2,
   ChevronDown,
   Code2,
   Database,
   FileText,
   Globe,
-  Layers,
-  LineChart,
   Lock,
   MessageSquareQuote,
-  Network,
   Plug,
   Puzzle,
   ShieldCheck,
@@ -64,57 +59,6 @@ const SECURITY_POINTS = [
     icon: Plug,
     title: "موافقة بشرية للعمليات الخارجية الحساسة",
     text: "أدوات MCP و REST المعلَّمة بأنها حساسة توقف التنفيذ قبل كل استدعاء وتُحفظ حالته حتى تختار الموافقة أو الرفض. لا تُرسل أي بيانات للخدمة الخارجية قبل قرارك، ويُسجَّل القرار في أثر التنفيذ.",
-  },
-];
-
-const ROADMAP = [
-  {
-    number: "1",
-    title: "المحرّك الأساسي",
-    icon: Layers,
-    status: "مفعّلة الآن",
-    text: "واجهة برمجية سريعة، محرّك تنفيذ مبني على LangGraph (مكتبة لبناء تدفّقات عمل الوكلاء)، استدعاء أدوات مهيكل، ثلاث أدوات أصلية، وسجل أثر كامل مع الرموز والتكلفة التقديرية.",
-    active: true,
-  },
-  {
-    number: "2",
-    title: "المهارات وسجل الأدوات",
-    icon: Puzzle,
-    status: "مفعّلة الآن",
-    text: "حِزَم مهارات قابلة لإعادة الاستخدام تُركَّب على أكثر من وكيل، تُحمَّل ديناميكياً من ملفات JSON منظمة في مجلد المهارات، مع فحص صلاحيات يمنع تركيب أي مهارة تتطلب أداة غير مفعّلة، وحقن منهجيتها ضمن تعليمات النظام.",
-    active: true,
-  },
-  {
-    number: "3",
-    title: "بروتوكول MCP والتكاملات",
-    icon: Plug,
-    status: "مفعّلة الآن",
-    text: "ربط أدوات خارجية عبر بروتوكول سياق النماذج (MCP) وواجهات REST، مع اكتشاف أدوات خادم MCP واختبار الاتصال، وتخزين الأسرار مقنّعة محلياً، وموافقة بشرية إلزامية للعمليات الحساسة كالإضافة والتعديل والحذف.",
-    active: true,
-  },
-  {
-    number: "4",
-    title: "الذاكرة والاسترجاع",
-    icon: BookOpen,
-    status: "قادمة",
-    text: "رفع مستندات PDF وCSV، تقطيعها، توليد تضمينات رقمية (Embeddings) للبحث الدلالي، والاسترجاع المعزز بالمصادر مع ذكر المراجع في الإجابة.",
-    active: false,
-  },
-  {
-    number: "5",
-    title: "المراقبة والتقييم الموسّع",
-    icon: LineChart,
-    status: "قادمة",
-    text: "لوحات متابعة أغنى، تكامل مع منصة التتبّع Langfuse، ومقاييس دورية لمعدل الخطأ ومتوسط الكلفة وجودة الإجابات.",
-    active: false,
-  },
-  {
-    number: "6",
-    title: "تدفّقات متعددة الوكلاء",
-    icon: Network,
-    status: "قادمة",
-    text: "وكيل مشرف يوزّع المهام على وكلاء متخصصين، نقاط حفظ لاستئناف التنفيذ، ومجموعات تقييم واختبارات انحدار لقياس النجاح واختيار الأدوات وجودة الرد.",
-    active: false,
   },
 ];
 
@@ -332,7 +276,7 @@ export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPage
               <ShieldCheck size={20} />
             </span>
             <div>
-              <h2>ضوابط الأمان عبر المراحل</h2>
+              <h2>ضوابط الأمان</h2>
               <p>الأمن جزء من تصميم الأدوات نفسها، لا إضافة لاحقة عليها.</p>
             </div>
           </div>
@@ -347,42 +291,6 @@ export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPage
                   <h3>{point.title}</h3>
                   <p>{point.text}</p>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="info-section roadmap-section">
-          <div className="section-heading">
-            <span className="section-icon">
-              <Layers size={20} />
-            </span>
-            <div>
-              <h2>خارطة الطريق: من المحرّك الأساسي إلى منصة متكاملة</h2>
-              <p>
-                المراحل الثلاث الأولى مفعّلة بالكامل في هذه النسخة. كل مرحلة تالية تضيف قدرة
-                جديدة فوق الأساس نفسه دون إعادة بناء المنصة.
-              </p>
-            </div>
-          </div>
-          <div className="roadmap-grid">
-            {ROADMAP.map((phase) => {
-              const Icon = phase.icon;
-              return (
-                <article key={phase.number} className={`roadmap-card ${phase.active ? "is-active" : ""}`}>
-                  <div className="roadmap-top">
-                    <span className="roadmap-number">{phase.number}</span>
-                    <span className={`roadmap-status ${phase.active ? "is-active" : ""}`}>
-                      {phase.active ? <CheckCircle2 size={13} /> : <Lock size={12} />}
-                      {phase.status}
-                    </span>
-                  </div>
-                  <h3>
-                    <Icon size={18} />
-                    {phase.title}
-                  </h3>
-                  <p>{phase.text}</p>
-                </article>
               );
             })}
           </div>

@@ -2,7 +2,6 @@ import {
   Bot,
   ChevronLeft,
   History,
-  Layers3,
   MessageSquareText,
   Plug,
   Plus,
@@ -11,13 +10,14 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import type { Agent, RouteName, RouteState, Run, Stats } from "../types";
-import { relativeTime, statusLabel, truncate } from "../lib/format";
+import type { Agent, Provider, RouteName, RouteState, Run, Stats } from "../types";
+import { providerTitle, relativeTime, statusLabel, truncate } from "../lib/format";
 import { BrandMark } from "./BrandMark";
 
 interface SidebarProps {
   route: RouteState;
   agents: Agent[];
+  providers: Provider[];
   stats: Stats | null;
   recentRuns: Run[];
   skillCount: number;
@@ -29,6 +29,71 @@ interface SidebarProps {
   onNavigate: (name: RouteName) => void;
   onOpenRun: (runId: number) => void;
   onNewChat: () => void;
+}
+
+interface ModelInvocation {
+  key: string;
+  runId: number;
+  task: string;
+  agentName: string;
+  provider: string;
+  model: string;
+  callNumber: number | null;
+  totalTokens: number;
+  createdAt: string;
+  status: string;
+}
+
+const RECENT_INVOCATION_LIMIT = 8;
+
+/**
+ * يستخرج آخر استدعاءات النموذج اللغوي من التنفيذات الأخيرة (خطوة لكل استدعاء)
+ * بدلاً من عرض المهام مجمّلة فقط. يعود إلى بيانات التنفيذ نفسها إذا لم تتوفر خطوات.
+ */
+function collectRecentInvocations(
+  runs: Run[],
+  limit: number = RECENT_INVOCATION_LIMIT,
+): ModelInvocation[] {
+  const invocations: ModelInvocation[] = [];
+  for (const run of runs) {
+    const llmSteps = run.steps
+      .map((step, index) => ({ step, index }))
+      .filter(({ step }) => step.type === "llm");
+    if (llmSteps.length > 0) {
+      for (const { step, index } of [...llmSteps].reverse()) {
+        const meta = step.meta ?? {};
+        const rawCall = meta.model_call;
+        invocations.push({
+          key: `${run.id}-step-${index}`,
+          runId: run.id,
+          task: run.task,
+          agentName: run.agent_name,
+          provider: run.provider,
+          model: String(meta.model ?? run.model ?? ""),
+          callNumber: typeof rawCall === "number" ? rawCall : null,
+          totalTokens:
+            Number(meta.input_tokens ?? 0) + Number(meta.output_tokens ?? 0),
+          createdAt: run.created_at,
+          status: run.status,
+        });
+      }
+    } else if (run.llm_calls > 0) {
+      invocations.push({
+        key: `${run.id}-run`,
+        runId: run.id,
+        task: run.task,
+        agentName: run.agent_name,
+        provider: run.provider,
+        model: run.model,
+        callNumber: null,
+        totalTokens: run.input_tokens + run.output_tokens,
+        createdAt: run.created_at,
+        status: run.status,
+      });
+    }
+    if (invocations.length >= limit) break;
+  }
+  return invocations.slice(0, limit);
 }
 
 const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: string }[] = [
@@ -44,6 +109,7 @@ const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: strin
 export function Sidebar({
   route,
   agents,
+  providers,
   stats,
   recentRuns,
   skillCount,
@@ -60,6 +126,7 @@ export function Sidebar({
     onNavigate(name);
     onClose();
   };
+  const recentInvocations = collectRecentInvocations(recentRuns);
 
   return (
     <aside className={`sidebar ${open ? "is-open" : ""}`} aria-label="التنقل الرئيسي">
@@ -116,35 +183,52 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="sidebar-recent">
+      <div className="sidebar-recent" aria-label="آخر استدعاءات النموذج">
         <div className="sidebar-section-head">
-          <span className="sidebar-label">آخر المهام</span>
-          {recentRuns.length > 0 && (
+          <span className="sidebar-label">آخر استدعاءات النموذج</span>
+          {recentInvocations.length > 0 && (
             <button className="sidebar-link" onClick={() => go("history")}>
               الكل
               <ChevronLeft size={13} />
             </button>
           )}
         </div>
-        {recentRuns.length === 0 ? (
-          <p className="recent-empty">لا توجد مهام بعد. ابدأ محادثة جديدة لتظهر هنا.</p>
+        {recentInvocations.length === 0 ? (
+          <p className="recent-empty">
+            لا توجد استدعاءات نموذج بعد. ابدأ محادثة جديدة لتظهر هنا.
+          </p>
         ) : (
           <ul className="recent-list">
-            {recentRuns.slice(0, 5).map((run) => (
-              <li key={run.id}>
+            {recentInvocations.map((invocation) => (
+              <li key={invocation.key}>
                 <button
                   className="recent-run"
                   onClick={() => {
-                    onOpenRun(run.id);
+                    onOpenRun(invocation.runId);
                     onClose();
                   }}
-                  title={run.task}
+                  title={`${invocation.task}\n${invocation.agentName} · ${providerTitle(
+                    providers,
+                    invocation.provider,
+                  )} · ${invocation.model}${
+                    invocation.callNumber ? ` · استدعاء ${invocation.callNumber}` : ""
+                  } · ${statusLabel(invocation.status)}${
+                    invocation.totalTokens
+                      ? ` · ${invocation.totalTokens} رمز`
+                      : ""
+                  }`}
                 >
-                  <span className={`status-dot status-dot-${run.status}`} aria-hidden="true" />
+                  <span
+                    className={`status-dot status-dot-${invocation.status}`}
+                    aria-hidden="true"
+                  />
                   <span className="recent-run-text">
-                    <span className="recent-run-title">{truncate(run.task, 36)}</span>
+                    <span className="recent-run-title">{truncate(invocation.task, 36)}</span>
                     <span className="recent-run-meta">
-                      {run.agent_name} · {statusLabel(run.status)} · {relativeTime(run.created_at)}
+                      <code dir="ltr">{invocation.model}</code>
+                      {invocation.callNumber ? ` · استدعاء ${invocation.callNumber}` : ""}
+                      {" · "}
+                      {relativeTime(invocation.createdAt)}
                     </span>
                   </span>
                 </button>
@@ -155,27 +239,6 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
-        <div className="phase-card">
-          <div className="phase-card-head">
-            <span className="phase-icon">
-              <Layers3 size={16} />
-            </span>
-            <div>
-              <strong>المراحل الثلاث الأولى مفعّلة</strong>
-              <small>المحرّك والمهارات وتكاملات MCP و REST بموافقة بشرية</small>
-            </div>
-          </div>
-          <p>
-            محرّك تنفيذ مبني على <bdi>LangGraph</bdi> (محرّك تدفّق عمل الوكلاء)، وأدوات أصلية
-            وأدوات خارجية عبر <bdi>MCP</bdi> و<bdi>REST</bdi> مع إيقاف التنفيذ الحساس حتى
-            موافقتك، ومهارات قابلة لإعادة الاستخدام.
-          </p>
-          <div className="phase-progress" aria-label="التقدّم في مراحل المنصة: ثلاث مراحل من ست">
-            {[0, 1, 2, 3, 4, 5].map((step) => (
-              <span key={step} className={step <= 2 ? "is-done" : ""} />
-            ))}
-          </div>
-        </div>
         <div className="workspace-row">
           <span className="workspace-avatar" aria-hidden="true">
             م

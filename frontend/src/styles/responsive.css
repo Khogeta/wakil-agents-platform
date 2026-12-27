@@ -88,10 +88,6 @@
 }
 
 @media (max-width: 1024px) {
-  .roadmap-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .security-grid {
     grid-template-columns: 1fr;
   }
@@ -288,10 +284,6 @@
 
   .skill-card {
     padding: 16px;
-  }
-
-  .roadmap-grid {
-    grid-template-columns: 1fr;
   }
 
   .history-card {

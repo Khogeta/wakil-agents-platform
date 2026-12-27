@@ -124,7 +124,7 @@ function App() {
         api.integrations(),
         api.skills(),
         api.stats(),
-        api.runs({ limit: 5 }),
+        api.runs({ limit: 8 }),
       ]);
       setAgents(agentsData);
       setProviders(providersData);
@@ -157,7 +157,7 @@ function App() {
           api.integrations(),
           api.skills(),
           api.stats(),
-          api.runs({ limit: 5 }),
+          api.runs({ limit: 8 }),
         ]);
       setAgents(agentsData);
       setTools(toolsData);
@@ -275,6 +275,7 @@ function App() {
       <Sidebar
         route={route}
         agents={agents}
+        providers={providers}
         stats={stats}
         recentRuns={recentRuns}
         skillCount={skillCatalog.items.length}

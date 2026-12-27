@@ -2017,108 +2017,6 @@ input[type="range"]::-moz-range-thumb {
   color: var(--muted);
 }
 
-.roadmap-section {
-  margin-top: 30px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
-
-.roadmap-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 11px;
-}
-
-.roadmap-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 15px;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-
-.roadmap-card.is-active {
-  background:
-    radial-gradient(280px 150px at 100% 0%, rgba(12, 117, 101, 0.1), transparent 70%),
-    var(--surface);
-  border-color: rgba(12, 117, 101, 0.32);
-  box-shadow: 0 8px 24px rgba(12, 117, 101, 0.08);
-}
-
-.roadmap-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.roadmap-number {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--muted);
-  background: rgba(23, 33, 29, 0.055);
-  font-family: var(--font-mono);
-}
-
-.roadmap-card.is-active .roadmap-number {
-  color: #ffffff;
-  background: var(--accent);
-}
-
-.roadmap-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 99px;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--muted);
-  background: rgba(23, 33, 29, 0.05);
-  white-space: nowrap;
-}
-
-.roadmap-status.is-active {
-  color: var(--success);
-  background: var(--success-soft);
-}
-
-.roadmap-card h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.6;
-  color: var(--text);
-}
-
-.roadmap-card:not(.is-active) h3 {
-  color: var(--text-2);
-}
-
-.roadmap-card h3 svg {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-
-.roadmap-card.is-active h3 svg {
-  color: var(--accent);
-}
-
-.roadmap-card p {
-  font-size: 11.5px;
-  line-height: 1.9;
-  color: var(--muted);
-}
-
 /* ============================================================
    المهارات: المكتبة، بطاقات الشرح، وخيارات التركيب في النموذج
    ============================================================ */
@@ -3118,7 +3016,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* ============================================================
-   المرحلة الثالثة: التكاملات الخارجية والموافقة البشرية
+   التكاملات الخارجية والموافقة البشرية
    ============================================================ */
 
 .tool-tag.is-warn {

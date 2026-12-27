@@ -809,8 +809,8 @@ export function ChatPage({
                     type="button"
                     className="composer-icon-btn"
                     disabled
-                    title="إرفاق الملفات متاح في المرحلة الرابعة (المعرفة والاسترجاع)"
-                    aria-label="إرفاق ملف — قادم في المرحلة الرابعة"
+                    title="إرفاق الملفات غير متاح حالياً"
+                    aria-label="إرفاق ملف — غير متاح حالياً"
                   >
                     <Paperclip size={17} />
                   </button>

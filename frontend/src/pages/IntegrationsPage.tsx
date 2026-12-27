@@ -1692,7 +1692,7 @@ export function IntegrationsPage({
       <div className="page-container">
         <header className="page-head">
           <div>
-            <span className="page-eyebrow">المرحلة الثالثة — التكاملات الخارجية</span>
+            <span className="page-eyebrow">التكاملات الخارجية</span>
             <h1>التكاملات</h1>
             <p>
               اربط «وكيل» بأدوات خارجية عبر خوادم MCP أو واجهات REST. تُسجَّل الأدوات المكتشفة في

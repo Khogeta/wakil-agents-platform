@@ -523,6 +523,14 @@ pre {
   white-space: nowrap;
 }
 
+.recent-run-meta code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #a9cdc3;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .sidebar-footer {
   display: flex;
   flex: 0 0 auto;
@@ -530,77 +538,6 @@ pre {
   gap: 10px;
   margin-top: auto;
   padding-top: 4px;
-}
-
-.phase-card {
-  padding: 13px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.phase-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.phase-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
-  border-radius: 10px;
-  color: #7fe2cf;
-  background: rgba(54, 190, 163, 0.16);
-}
-
-.phase-card-head strong {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #f1f8f5;
-}
-
-.phase-card-head small {
-  display: block;
-  margin-top: 1px;
-  font-size: 10.5px;
-  color: #8fa79e;
-}
-
-.phase-card p {
-  margin-top: 9px;
-  font-size: 11.5px;
-  line-height: 1.8;
-  color: #a2b8b0;
-}
-
-.phase-card bdi {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: #bfe5dc;
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-.phase-progress {
-  display: flex;
-  gap: 4px;
-  margin-top: 10px;
-}
-
-.phase-progress span {
-  height: 4px;
-  flex: 1;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.12);
-}
-
-.phase-progress span.is-done {
-  background: linear-gradient(90deg, #2ec2a3, #7be5d1);
-  box-shadow: 0 0 8px rgba(62, 209, 180, 0.5);
 }
 
 .workspace-row {
