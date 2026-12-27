@@ -8,6 +8,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
+from ..config import get_settings
 from .pricing import estimate_cost_usd
 from .providers import LLMError, LLMResponse, ProviderSpec, ToolCall, resolve_provider
 from .token_policy import generation_limit_params
@@ -86,7 +87,13 @@ def _usage(response: Any) -> tuple[int, int]:
     return int(input_tokens or 0), int(output_tokens or 0)
 
 
-def _friendly_error(exc: Exception, provider_title: str) -> LLMError:
+def _friendly_error(
+    exc: Exception,
+    provider_title: str,
+    *,
+    timeout_seconds: int = 0,
+    is_local: bool = False,
+) -> LLMError:
     text = str(exc)
     lowered = text.lower()
     if any(key in lowered for key in ("401", "invalid_api_key", "incorrect api key", "unauthorized", "authentication")):
@@ -99,6 +106,13 @@ def _friendly_error(exc: Exception, provider_title: str) -> LLMError:
     if any(key in lowered for key in ("429", "rate limit", "rate_limit", "quota", "insufficient")):
         return LLMError(f"المزوّد «{provider_title}» رفض الطلب بسبب تجاوز الحد أو نفاد الرصيد. حاول لاحقاً أو تحقق من خطتك.")
     if any(key in lowered for key in ("timeout", "timed out")):
+        if is_local:
+            waited = f" بعد {timeout_seconds} ثانية" if timeout_seconds else ""
+            return LLMError(
+                f"انتهت مهلة انتظار رد مزوّد «{provider_title}»{waited}. "
+                "قد تستغرق النماذج المحلية وقتاً أطول على الأجهزة المحدودة؛ أعد المحاولة "
+                "أو ارفع المهلة عبر المتغير WAKIL_LOCAL_LLM_TIMEOUT_SECONDS."
+            )
         return LLMError(f"انتهت مهلة الاتصال بمزوّد «{provider_title}». حاول مرة أخرى.")
     if any(key in lowered for key in ("connection", "connect", "network", "dns", "resolve", "refused")):
         return LLMError(f"تعذّر الاتصال بخدمة «{provider_title}». تحقق من الاتصال بالإنترنت أو من عنوان الخدمة.")
@@ -118,6 +132,7 @@ class OpenAICompatibleAdapter:
         self.model = model
         self.requested_output_limit = max(0, int(max_output_tokens or 0))
         self.effective_output_limit = 0
+        self.request_timeout = 0
         self._client: ChatOpenAI | None = None
 
     def _create_client(self, requested_limit: int) -> tuple[ChatOpenAI, int]:
@@ -136,12 +151,22 @@ class OpenAICompatibleAdapter:
             self.model,
             requested_limit,
         )
+        settings = get_settings()
+        if self.spec.is_local:
+            # النماذج المحلية قد تستغرق دقائق على أجهزة محدودة؛ نمنحها مهلة طويلة
+            # ونلغي إعادة المحاولة التلقائية حتى لا يتكرر التوليد البطيء مرتين.
+            timeout_seconds = settings.local_llm_timeout_seconds
+            max_retries = 0
+        else:
+            timeout_seconds = settings.llm_timeout_seconds
+            max_retries = 1
+        self.request_timeout = timeout_seconds
         kwargs: dict[str, Any] = {
             "model": self.model,
             "api_key": api_key,
             "temperature": 0.2,
-            "timeout": 60,
-            "max_retries": 1,
+            "timeout": timeout_seconds,
+            "max_retries": max_retries,
             **limit_params,
         }
         if base_url:
@@ -185,9 +210,19 @@ class OpenAICompatibleAdapter:
                 except LLMError:
                     raise
                 except Exception as retry_exc:
-                    raise _friendly_error(retry_exc, self.spec.title_ar) from retry_exc
+                    raise _friendly_error(
+                        retry_exc,
+                        self.spec.title_ar,
+                        timeout_seconds=self.request_timeout,
+                        is_local=self.spec.is_local,
+                    ) from retry_exc
             else:
-                raise _friendly_error(exc, self.spec.title_ar) from exc
+                raise _friendly_error(
+                    exc,
+                    self.spec.title_ar,
+                    timeout_seconds=self.request_timeout,
+                    is_local=self.spec.is_local,
+                ) from exc
 
         input_tokens, output_tokens = _usage(response)
         tool_calls: list[ToolCall] = []

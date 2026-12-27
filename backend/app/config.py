@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     deepseek_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("DEEPSEEK_API_KEY", "WAKIL_DEEPSEEK_API_KEY")
     )
+    # مهلة انتظار رد النموذج اللغوي (بالثواني). المزوّد المحلي أبطأ بكثير على الأجهزة المحدودة.
+    llm_timeout_seconds: int = Field(default=120, ge=5, le=7200)
+    local_llm_timeout_seconds: int = Field(default=900, ge=5, le=7200)
+
     ollama_base_url: str = Field(
         default="http://localhost:11434/v1",
         validation_alias=AliasChoices("OLLAMA_BASE_URL", "WAKIL_OLLAMA_BASE_URL"),

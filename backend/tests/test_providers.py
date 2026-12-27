@@ -760,6 +760,59 @@ def test_adapter_retries_with_affordable_cap_when_provider_rejects_reservation(c
     assert response.max_output_tokens == 4096
 
 
+def test_local_provider_uses_long_timeout_without_retry(client, monkeypatch):
+    from backend.app.config import get_settings
+
+    captured: list[dict] = []
+
+    class FakeChatOpenAI:
+        def __init__(self, **kwargs) -> None:
+            captured.append(kwargs)
+
+    monkeypatch.setattr(openai_adapter, "ChatOpenAI", FakeChatOpenAI)
+    from backend.app.runtime.providers import get_adapter
+
+    client.put("/api/providers/openai", json={"api_key": "sk-test-timeout-1234"})
+
+    get_adapter("openai", "gpt-4.1-mini")._build_client()
+    assert captured[-1]["timeout"] == 120
+    assert captured[-1]["max_retries"] == 1
+
+    get_adapter("ollama", "qwen/qwen3.5-9b")._build_client()
+    assert captured[-1]["timeout"] == 900
+    assert captured[-1]["max_retries"] == 0
+
+    monkeypatch.setenv("WAKIL_LLM_TIMEOUT_SECONDS", "300")
+    monkeypatch.setenv("WAKIL_LOCAL_LLM_TIMEOUT_SECONDS", "1800")
+    get_settings.cache_clear()
+    captured.clear()
+
+    get_adapter("openai", "gpt-4.1-mini")._build_client()
+    assert captured[-1]["timeout"] == 300
+    assert captured[-1]["max_retries"] == 1
+
+    get_adapter("ollama", "qwen/qwen3.5-9b")._build_client()
+    assert captured[-1]["timeout"] == 1800
+    assert captured[-1]["max_retries"] == 0
+
+    local_error = openai_adapter._friendly_error(
+        RuntimeError("Request timed out."),
+        "محلي (Ollama / LM Studio)",
+        timeout_seconds=1800,
+        is_local=True,
+    )
+    assert "1800" in local_error.message
+    assert "WAKIL_LOCAL_LLM_TIMEOUT_SECONDS" in local_error.message
+
+    cloud_error = openai_adapter._friendly_error(
+        RuntimeError("Request timed out."),
+        "أوبن إيه آي (OpenAI)",
+        timeout_seconds=300,
+    )
+    assert "انتهت مهلة الاتصال" in cloud_error.message
+    assert "WAKIL_LOCAL_LLM_TIMEOUT_SECONDS" not in cloud_error.message
+
+
 def test_credit_error_mentions_automatic_output_cap():
     error = openai_adapter._friendly_error(
         RuntimeError(

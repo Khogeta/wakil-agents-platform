@@ -109,6 +109,7 @@ class ProviderSpec:
     base_url_attr: str | None = None
     supports_base_url: bool = False
     supports_custom_models: bool = False
+    is_local: bool = False
     key_hint_ar: str = ""
     notes_ar: str = ""
 
@@ -207,6 +208,7 @@ PROVIDERS: dict[str, ProviderSpec] = {
         base_url_attr="ollama_base_url",
         supports_base_url=True,
         supports_custom_models=True,
+        is_local=True,
         key_hint_ar=(
             "أدخل عنوان الخدمة المحلية (Ollama أو LM Studio) وأضف أسماء النماذج "
             "المتاحة من صفحة «المزوّدون»."
