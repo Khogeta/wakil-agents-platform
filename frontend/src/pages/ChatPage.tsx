@@ -23,9 +23,10 @@ import {
   SquarePen,
   Users,
   Wrench,
+  X,
   type LucideIcon,
 } from "lucide-react";
-import type { Agent, Provider, Run, SkillInfo, ToolInfo } from "../types";
+import type { Agent, AttachmentInfo, Provider, Run, SkillInfo, ToolInfo } from "../types";
 import { api, ApiError } from "../lib/api";
 import {
   formatDateTime,
@@ -65,6 +66,7 @@ interface ChatItem {
   role: "user" | "assistant";
   content?: string;
   task?: string;
+  attachments?: AttachmentInfo[];
   run?: Run;
   agentId?: string;
   agentName?: string;
@@ -86,6 +88,34 @@ interface Suggestion {
 }
 
 export const CHAT_STORAGE_KEY = "wakil:chat:v1";
+
+const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const ATTACHMENT_KIND_LABELS: Record<string, string> = {
+  pdf: "PDF",
+  docx: "Word",
+  xlsx: "Excel",
+  pptx: "PowerPoint",
+  odt: "OpenDocument",
+  ods: "OpenDocument",
+  odp: "OpenDocument",
+  rtf: "RTF",
+  markdown: "Markdown",
+  csv: "CSV",
+  code: "كود",
+  data: "بيانات",
+  text: "نص",
+};
+
+function attachmentKindLabel(kind: string): string {
+  return ATTACHMENT_KIND_LABELS[kind] ?? (kind ? kind.toUpperCase() : "ملف");
+}
+
+function attachmentMeta(attachment: AttachmentInfo): string {
+  const parts = [attachmentKindLabel(attachment.kind)];
+  if (attachment.truncated) parts.push("نص مقتطع");
+  return parts.join(" · ");
+}
 
 function loadMessages(): ChatItem[] {
   try {
@@ -320,6 +350,9 @@ export function ChatPage({
 }: ChatPageProps) {
   const [messages, setMessages] = useState<ChatItem[]>(loadMessages);
   const [input, setInput] = useState("");
+  const [attachments, setAttachments] = useState<AttachmentInfo[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspectorRun, setInspectorRun] = useState<Run | null>(() => {
@@ -332,6 +365,7 @@ export function ChatPage({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const suggestions = useMemo(() => suggestionsFor(selectedAgent, tools), [selectedAgent, tools]);
   const selectedProvider = providers.find((provider) => provider.id === selectedAgent?.provider);
@@ -375,9 +409,81 @@ export function ChatPage({
     setInspectorOpen(true);
   };
 
-  const submit = async (override?: string) => {
+  const openFilePicker = () => {
+    if (pending || uploading || !selectedAgent) return;
+    if (attachments.length >= MAX_ATTACHMENTS) {
+      setUploadError(`يمكنك إرفاق ${MAX_ATTACHMENTS} ملفات كحد أقصى في الرسالة الواحدة.`);
+      return;
+    }
+    fileInputRef.current?.click();
+  };
+
+  const handleFilesChosen = async (fileList: FileList | null) => {
+    const files = Array.from(fileList ?? []);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (!files.length || pending) return;
+
+    setUploadError(null);
+    const remaining = MAX_ATTACHMENTS - attachments.length;
+    if (remaining <= 0) {
+      setUploadError(`يمكنك إرفاق ${MAX_ATTACHMENTS} ملفات كحد أقصى في الرسالة الواحدة.`);
+      return;
+    }
+    const accepted = files.slice(0, remaining);
+    const errors: string[] = [];
+    if (files.length > accepted.length) {
+      errors.push(
+        `تم تجاهل ${files.length - accepted.length} ملف/ملفات لتجاوز الحد الأقصى (${MAX_ATTACHMENTS} ملفات).`,
+      );
+    }
+
+    setUploading(true);
+    try {
+      for (const file of accepted) {
+        if (file.size > MAX_ATTACHMENT_BYTES) {
+          errors.push(`«${file.name}»: حجم الملف يتجاوز الحد الأقصى (20 ميجابايت).`);
+          continue;
+        }
+        try {
+          const uploaded = await api.uploadAttachment(file);
+          setAttachments((previous) =>
+            previous.length >= MAX_ATTACHMENTS || previous.some((item) => item.id === uploaded.id)
+              ? previous
+              : [...previous, uploaded],
+          );
+        } catch (error) {
+          const message =
+            error instanceof ApiError
+              ? error.message
+              : "تعذّر رفع الملف. تحقق من الاتصال ثم أعد المحاولة.";
+          errors.push(`«${file.name}»: ${message}`);
+        }
+      }
+    } finally {
+      setUploading(false);
+      setUploadError(errors.length ? errors.join(" ") : null);
+    }
+  };
+
+  const removeAttachment = async (attachment: AttachmentInfo) => {
+    if (pending || uploading) return;
+    setAttachments((previous) => previous.filter((item) => item.id !== attachment.id));
+    setUploadError(null);
+    try {
+      await api.deleteAttachment(attachment.id);
+    } catch {
+      // قد يكون المرفق مرتبطاً برسالة سبق إرسالها أو حُذف مسبقاً؛ التنظيف المحلي كافٍ.
+    }
+  };
+
+  const submit = async (
+    override?: string,
+    options: { attachments?: AttachmentInfo[] } = {},
+  ) => {
     const text = (override ?? input).trim();
-    if (!text || pending || !selectedAgent) return;
+    const chosen = options.attachments ?? attachments;
+    const fromComposer = options.attachments === undefined;
+    if ((!text && chosen.length === 0) || pending || uploading || !selectedAgent) return;
     const agent = selectedAgent;
     const stamp = Date.now();
     const pendingId = `pending-${stamp}`;
@@ -385,12 +491,14 @@ export function ChatPage({
       id: `user-${stamp}`,
       role: "user",
       content: text,
+      attachments: chosen.length ? chosen : undefined,
       createdAt: new Date().toISOString(),
     };
     const assistantItem: ChatItem = {
       id: pendingId,
       role: "assistant",
       task: text,
+      attachments: chosen.length ? chosen : undefined,
       pending: true,
       agentId: agent.id,
       agentName: agent.name,
@@ -401,12 +509,20 @@ export function ChatPage({
       createdAt: new Date().toISOString(),
     };
     setMessages((previous) => [...previous, userItem, assistantItem]);
-    setInput("");
+    if (fromComposer) {
+      setInput("");
+      setAttachments([]);
+      setUploadError(null);
+    }
     setPending(true);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
     try {
-      const run = await api.createRun(agent.id, text);
+      const run = await api.createRun(
+        agent.id,
+        text,
+        chosen.map((attachment) => attachment.id),
+      );
       setMessages((previous) =>
         previous.map((item) =>
           item.id === pendingId
@@ -523,7 +639,8 @@ export function ChatPage({
   };
 
   const retry = (item: ChatItem) => {
-    if (!item.task || pending) return;
+    const hasAttachments = Boolean(item.attachments?.length);
+    if ((!item.task && !hasAttachments) || pending || uploading) return;
     setMessages((previous) => {
       const index = previous.findIndex((entry) => entry.id === item.id);
       return previous.filter((entry, entryIndex) => {
@@ -532,7 +649,7 @@ export function ChatPage({
         return !(entryIndex === index - 1 && before?.id === item.id && entry.role === "user");
       });
     });
-    void submit(item.task);
+    void submit(item.task ?? "", { attachments: item.attachments ?? [] });
   };
 
   const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -637,7 +754,7 @@ export function ChatPage({
                             type="button"
                             className={`suggestion-card tone-${suggestion.tone}`}
                             onClick={() => startSuggestion(suggestion)}
-                            disabled={pending}
+                            disabled={pending || uploading}
                           >
                             <span className="suggestion-icon">
                               <Icon size={18} />
@@ -681,7 +798,21 @@ export function ChatPage({
                     return (
                       <div key={item.id} className="message-row user-row">
                         <div className="user-bubble" title={formatDateTime(item.createdAt)}>
-                          {item.content}
+                          {item.attachments && item.attachments.length > 0 && (
+                            <div className="user-attachments" aria-label="الملفات المرفقة مع الرسالة">
+                              {item.attachments.map((attachment) => (
+                                <span
+                                  key={attachment.id}
+                                  className="user-attachment-chip"
+                                  title={`${attachment.filename} — ${attachmentMeta(attachment)}`}
+                                >
+                                  <FileText size={13} />
+                                  <span>{attachment.filename}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {item.content && <span className="user-bubble-text">{item.content}</span>}
                         </div>
                       </div>
                     );
@@ -819,6 +950,52 @@ export function ChatPage({
 
           <div className="composer-zone">
             <div className={`composer ${pending ? "is-pending" : ""}`}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="composer-file-input"
+                onChange={(event) => void handleFilesChosen(event.target.files)}
+                aria-label="اختيار ملفات لإرفاقها بالمحادثة"
+                tabIndex={-1}
+              />
+              {(attachments.length > 0 || uploading || uploadError) && (
+                <div className="composer-attachments" aria-live="polite">
+                  {attachments.map((attachment) => (
+                    <span
+                      key={attachment.id}
+                      className="attachment-chip"
+                      title={`${attachment.filename} — ${attachmentMeta(attachment)}`}
+                    >
+                      <FileText size={13} />
+                      <span className="attachment-chip-name">{attachment.filename}</span>
+                      <span className="attachment-chip-meta">{attachmentMeta(attachment)}</span>
+                      <button
+                        type="button"
+                        className="attachment-chip-remove"
+                        onClick={() => void removeAttachment(attachment)}
+                        disabled={pending || uploading}
+                        aria-label={`إزالة المرفق ${attachment.filename}`}
+                        title="إزالة المرفق"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                  {uploading && (
+                    <span className="attachment-uploading" role="status">
+                      <Loader2 size={13} className="spin" />
+                      جارٍ رفع الملف واستخراج نصه…
+                    </span>
+                  )}
+                  {uploadError && (
+                    <span className="attachment-error" role="alert">
+                      <AlertCircle size={13} />
+                      {uploadError}
+                    </span>
+                  )}
+                </div>
+              )}
               <textarea
                 ref={textareaRef}
                 className="composer-input"
@@ -832,7 +1009,11 @@ export function ChatPage({
                     ? "أنشئ وكيلاً أولاً لتتمكن من إرسال مهمة…"
                     : pending
                       ? "جارٍ تنفيذ المهمة الحالية…"
-                      : "اكتب مهمتك هنا…"
+                      : uploading
+                        ? "جارٍ رفع الملفات…"
+                        : attachments.length > 0
+                          ? "اكتب سؤالك عن الملفات المرفقة، أو أرسل بدون نص لتلخيصها…"
+                          : "اكتب مهمتك هنا…"
                 }
                 maxLength={4000}
                 disabled={!selectedAgent || pending}
@@ -843,11 +1024,27 @@ export function ChatPage({
                   <button
                     type="button"
                     className="composer-icon-btn"
-                    disabled
-                    title="إرفاق الملفات غير متاح حالياً"
-                    aria-label="إرفاق ملف — غير متاح حالياً"
+                    onClick={openFilePicker}
+                    disabled={
+                      !selectedAgent ||
+                      pending ||
+                      uploading ||
+                      attachments.length >= MAX_ATTACHMENTS
+                    }
+                    title={
+                      !selectedAgent
+                        ? "أنشئ وكيلاً أولاً لإرفاق الملفات"
+                        : pending
+                          ? "انتظر انتهاء المهمة الحالية"
+                          : uploading
+                            ? "جارٍ رفع الملفات…"
+                            : attachments.length >= MAX_ATTACHMENTS
+                              ? `بلغت الحد الأقصى (${MAX_ATTACHMENTS} ملفات)`
+                              : "إرفاق ملفات (PDF، Word، Excel، PowerPoint، نصوص، CSV، JSON وغيرها)"
+                    }
+                    aria-label="إرفاق ملفات للمحادثة"
                   >
-                    <Paperclip size={17} />
+                    {uploading ? <Loader2 size={17} className="spin" /> : <Paperclip size={17} />}
                   </button>
                   {selectedTools.length > 0 && (
                     <div className="composer-chips" aria-label="الأدوات المصرّح بها للوكيل">
@@ -864,7 +1061,12 @@ export function ChatPage({
                   type="button"
                   className="send-btn"
                   onClick={() => void submit()}
-                  disabled={pending || !selectedAgent || !input.trim()}
+                  disabled={
+                    pending ||
+                    uploading ||
+                    !selectedAgent ||
+                    (!input.trim() && attachments.length === 0)
+                  }
                   aria-label="إرسال المهمة"
                   title="إرسال المهمة (مفتاح Enter)"
                 >
@@ -878,6 +1080,10 @@ export function ChatPage({
                 : "قد يخطئ الوكيل؛ تحقّق من المعلومات المهمة قبل الاعتماد عليها."}{" "}
               <span>
                 <kbd>Enter</kbd> للإرسال، و<kbd>Shift</kbd>+<kbd>Enter</kbd> لسطر جديد
+              </span>
+              <span>
+                المرفقات: حتى {MAX_ATTACHMENTS} ملفات، 20 م.ب لكل ملف، ويُستخرج نصها لاستخدامها في
+                الإجابة
               </span>
             </p>
           </div>

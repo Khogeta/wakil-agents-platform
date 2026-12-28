@@ -1,6 +1,7 @@
 """خدمات التطبيق: تنفيذ مهمة وكيل وحفظ نتيجتها في السجل واستئناف التنفيذ بعد الموافقة."""
 from __future__ import annotations
 
+from .attachments import prepare_task_with_attachments
 from .repositories import (
     create_run,
     get_agent,
@@ -55,15 +56,26 @@ def _record_result(agent: AgentOut, task: str, result: AgentExecutionResult) -> 
     )
 
 
-async def execute_and_record(agent_id: str, task: str) -> RunOut:
+async def execute_and_record(
+    agent_id: str,
+    task: str,
+    *,
+    attachment_ids: list[str] | None = None,
+) -> RunOut:
     """يشغّل الوكيل عبر LangGraph ثم يحفظ أثر التنفيذ كاملاً، ناجحاً كان أو فاشلاً أو منتظراً للموافقة."""
     agent = get_agent(agent_id)
     if agent is None:
         raise AgentNotFoundError()
+    user_content = prepare_task_with_attachments(task, attachment_ids)
     memory_runs = []
     if agent.memory_enabled and agent.memory_window > 0:
         memory_runs = get_recent_memory_runs(agent.id, agent.memory_window)
-    result = await execute_agent(agent, task, memory_runs=memory_runs)
+    result = await execute_agent(
+        agent,
+        task,
+        memory_runs=memory_runs,
+        user_content=user_content,
+    )
     return _record_result(agent, task, result)
 
 

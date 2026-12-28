@@ -5,6 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from ..attachments import AttachmentError
 from ..repositories import get_run, list_runs
 from ..schemas import RunApprovalIn, RunCreate, RunListOut, RunOut
 from ..services import (
@@ -21,9 +22,15 @@ router = APIRouter(prefix="/api/runs", tags=["التنفيذ"])
 @router.post("", response_model=RunOut, status_code=status.HTTP_201_CREATED, summary="تشغيل وكيل على مهمة")
 async def api_create_run(payload: RunCreate) -> RunOut:
     try:
-        return await execute_and_record(payload.agent_id, payload.task)
+        return await execute_and_record(
+            payload.agent_id,
+            payload.task,
+            attachment_ids=payload.attachment_ids,
+        )
     except AgentNotFoundError as exc:
         raise HTTPException(status_code=404, detail=exc.message) from exc
+    except AttachmentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.get("", response_model=RunListOut, summary="سجل التنفيذ")

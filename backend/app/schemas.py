@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_OUTPUT_TOKENS = 32768
 
@@ -125,17 +125,48 @@ class AgentOut(AgentBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AttachmentOut(BaseModel):
+    id: str
+    filename: str
+    kind: str
+    mime_type: str = ""
+    size_bytes: int = 0
+    char_count: int = 0
+    truncated: bool = False
+    created_at: str
+
+
 class RunCreate(BaseModel):
     agent_id: str = Field(min_length=1, max_length=80)
-    task: str = Field(min_length=1, max_length=4000)
+    task: str = Field(default="", max_length=4000)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=5)
 
     @field_validator("task")
     @classmethod
     def _strip_task(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
+        return value.strip()
+
+    @field_validator("attachment_ids")
+    @classmethod
+    def _clean_attachment_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = (item or "").strip()
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("معرّف المرفق غير صالح")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_task_or_attachments(self) -> "RunCreate":
+        if not self.task and not self.attachment_ids:
             raise ValueError("نص المهمة مطلوب")
-        return value
+        if not self.task:
+            self.task = "لخّص الملفات المرفقة وحلّل محتواها."
+        return self
 
 
 class PendingApprovalOut(BaseModel):

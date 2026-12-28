@@ -522,6 +522,40 @@
   box-shadow: 0 2px 8px rgba(12, 117, 101, 0.06);
 }
 
+.user-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.user-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px 9px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: #0b5f53;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(12, 117, 101, 0.18);
+  white-space: nowrap;
+}
+
+.user-attachment-chip svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.user-attachment-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .assistant-row {
   display: flex;
   align-items: flex-start;
@@ -940,6 +974,92 @@
 
 .composer.is-pending {
   border-color: rgba(12, 117, 101, 0.3);
+}
+
+.composer-file-input {
+  display: none;
+}
+
+.composer-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 8px;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  height: 27px;
+  padding-inline: 9px 4px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--accent-soft);
+  border: 1px solid rgba(12, 117, 101, 0.18);
+}
+
+.attachment-chip > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.attachment-chip-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.attachment-chip-meta {
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.attachment-chip-remove {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.attachment-chip-remove:hover:not(:disabled) {
+  color: #b33b35;
+  background: rgba(179, 59, 53, 0.1);
+}
+
+.attachment-chip-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.attachment-uploading,
+.attachment-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.attachment-uploading {
+  color: var(--muted);
+}
+
+.attachment-error {
+  color: #b33b35;
 }
 
 .composer-input {

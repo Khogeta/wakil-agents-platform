@@ -253,6 +253,7 @@ async def execute_agent(
     resume_state: dict[str, Any] | None = None,
     approval_decisions: dict[str, dict[str, Any]] | None = None,
     elapsed_offset_ms: int = 0,
+    user_content: str | None = None,
 ) -> AgentExecutionResult:
     """ينفّذ مهمة واحدة عبر مخطط LangGraph ويعيد نتيجة كاملة قابلة للتخزين والعرض.
 
@@ -308,7 +309,7 @@ async def execute_agent(
     )
     initial_messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": task},
+        {"role": "user", "content": user_content or task},
     ]
 
     async def reason_node(state: AgentState) -> AgentState:

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 from typing import Any
@@ -754,6 +755,96 @@ def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
     return body + "\n\n---\n\n*أُعدّت هذه الإجابة في الوضع التجريبي المحلي استناداً إلى مخرجات الأدوات أعلاه.*"
 
 
+def _split_attachment_message(content: str) -> tuple[str, list[dict[str, Any]]]:
+    """يفصل نص المهمة عن كتلة المرفقات التي يضيفها خادم المنصة إلى رسالة المستخدم."""
+    block_match = re.search(r"<attachments>\s*(.*?)\s*</attachments>", content, re.DOTALL)
+    if not block_match:
+        return content, []
+    attachments: list[dict[str, Any]] = []
+    for item in re.finditer(
+        r"<attachment\b([^>]*)>(.*?)</attachment>", block_match.group(1), re.DOTALL
+    ):
+        attrs: dict[str, str] = {}
+        for attr in re.finditer(r"""(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)')""", item.group(1)):
+            raw_value = attr.group(2) if attr.group(2) is not None else attr.group(3)
+            attrs[attr.group(1)] = html.unescape(raw_value or "")
+        attachments.append(
+            {
+                "name": attrs.get("name") or "ملف",
+                "type": attrs.get("type") or "text",
+                "truncated": attrs.get("truncated") == "true",
+                "content": item.group(2).strip(),
+            }
+        )
+    marker = "المهمة المطلوبة من المستخدم:"
+    after = content[block_match.end():].strip()
+    before = content[:block_match.start()].strip()
+    if marker in after:
+        task = after.split(marker, 1)[1].strip()
+    elif after:
+        task = after
+    elif marker in before:
+        task = before.split(marker, 1)[1].strip()
+    else:
+        task = before
+    return task, attachments
+
+
+def _attachment_excerpt(question: str, content: str, limit: int = 1200) -> str:
+    content = content.strip()
+    if len(content) <= limit:
+        return content
+    tokens = _query_tokens(question)
+    if tokens:
+        paragraphs = [part.strip() for part in re.split(r"\n+", content) if part.strip()]
+        scored: list[tuple[int, int, str]] = []
+        for index, paragraph in enumerate(paragraphs):
+            overlap = len(tokens & _query_tokens(paragraph))
+            if overlap:
+                scored.append((overlap, index, paragraph))
+        if scored:
+            scored.sort(key=lambda item: (-item[0], item[1]))
+            chosen = sorted(scored[:2], key=lambda item: item[1])
+            parts: list[str] = []
+            used = 0
+            for _, _, paragraph in chosen:
+                remaining = limit - used
+                if remaining < 80:
+                    break
+                chunk = (
+                    paragraph
+                    if len(paragraph) <= remaining
+                    else paragraph[:remaining].rstrip() + " …"
+                )
+                parts.append(chunk)
+                used += len(chunk) + 2
+            if parts:
+                return "\n\n".join(parts)
+    return content[:limit].rstrip() + " …"
+
+
+def _compose_attachments(question: str, attachments: list[dict[str, Any]]) -> str:
+    lines = ["### تحليل المرفقات"]
+    lines.append(f"- **عدد الملفات المرفقة:** {len(attachments)}")
+    for attachment in attachments:
+        type_label = attachment.get("type") or "ملف"
+        char_count = len(attachment.get("content") or "")
+        lines.append(f"- **{attachment['name']}** ({type_label}، {_fmt(char_count)} حرفاً)")
+    for attachment in attachments:
+        content = str(attachment.get("content") or "").strip()
+        lines.append(f"\n#### من الملف «{attachment['name']}»")
+        if content:
+            lines.append(_attachment_excerpt(question, content))
+        else:
+            lines.append("لم يتّسع سياق المهمة لعرض محتوى هذا المرفق.")
+        if attachment.get("truncated"):
+            lines.append("\n> ملاحظة: الملف أطول من الحد المستخرج، لذا يعرض المقتطف جزءاً من محتواه.")
+    lines.append(
+        "\n---\n*أُعدّت هذه الإجابة في الوضع التجريبي المحلي استناداً إلى النص المستخرج من المرفقات.*"
+    )
+    return "\n".join(lines)
+
+
 def _estimate_tokens(text: str) -> int:
     return max(1, int(round(len(text) / 3.2)))
 
@@ -784,7 +875,16 @@ class DemoAdapter:
                 model_used="demo-agent",
             )
 
-        user_query = last.get("content", "")
+        user_query, attachments = _split_attachment_message(last.get("content", ""))
+        if attachments:
+            content = _compose_attachments(user_query, attachments)
+            return LLMResponse(
+                content=content,
+                input_tokens=_estimate_tokens(json.dumps(messages, ensure_ascii=False)),
+                output_tokens=_estimate_tokens(content),
+                cost_usd=0.0,
+                model_used="demo-agent",
+            )
         specs = _plan(user_query)
         # إذا كان الوكيل يملك البحث في المستندات فقط وجاء السؤال بصياغة طبيعية
         # (مثل «ما مدة الإجازة المرضية؟») نوجّه المهمة إليه بدلاً من قارئ ملفات المعرفة.

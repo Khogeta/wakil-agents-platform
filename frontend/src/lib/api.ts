@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentPayload,
+  AttachmentInfo,
   DocumentInfo,
   DocumentSearchResponse,
   Health,
@@ -111,6 +112,13 @@ export const api = {
     request<Integration>(`/integrations/${id}/oauth/disconnect`, { method: "POST" }),
   skills: () => request<SkillCatalog>("/skills"),
   reloadSkills: () => request<SkillCatalog>("/skills/reload", { method: "POST" }),
+  uploadAttachment: (file: File) => {
+    const data = new FormData();
+    data.append("file", file);
+    return request<AttachmentInfo>("/attachments", { method: "POST", body: data });
+  },
+  deleteAttachment: (id: string) =>
+    request<{ message: string }>(`/attachments/${encodeURIComponent(id)}`, { method: "DELETE" }),
   documents: () => request<DocumentInfo[]>("/documents"),
   uploadDocument: (file: File, title?: string) => {
     const data = new FormData();
@@ -134,10 +142,14 @@ export const api = {
     return request<RunList>(`/runs?${query.toString()}`);
   },
   run: (id: number) => request<Run>(`/runs/${id}`),
-  createRun: (agentId: string, task: string) =>
+  createRun: (agentId: string, task: string, attachmentIds: string[] = []) =>
     request<Run>("/runs", {
       method: "POST",
-      body: JSON.stringify({ agent_id: agentId, task }),
+      body: JSON.stringify({
+        agent_id: agentId,
+        task,
+        ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}),
+      }),
     }),
   approveRun: (runId: number, decision: "approve" | "reject", note?: string) =>
     request<Run>(`/runs/${runId}/approval`, {

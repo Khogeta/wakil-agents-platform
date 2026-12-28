@@ -233,6 +233,17 @@ export interface SkillCatalog {
   loaded_at: string;
 }
 
+export interface AttachmentInfo {
+  id: string;
+  filename: string;
+  kind: string;
+  mime_type: string;
+  size_bytes: number;
+  char_count: number;
+  truncated: boolean;
+  created_at: string;
+}
+
 export interface DocumentInfo {
   id: string;
   filename: string;
