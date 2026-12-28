@@ -40,7 +40,7 @@ interface ModelInvocation {
   agentName: string;
   provider: string;
   model: string;
-  callNumber: number | null;
+  llmCalls: number;
   totalTokens: number;
   createdAt: string;
   status: string;
@@ -49,8 +49,9 @@ interface ModelInvocation {
 const RECENT_INVOCATION_LIMIT = 8;
 
 /**
- * يستخرج آخر استدعاءات النموذج اللغوي من التنفيذات الأخيرة (خطوة لكل استدعاء)
- * بدلاً من عرض المهام مجمّلة فقط. يعود إلى بيانات التنفيذ نفسها إذا لم تتوفر خطوات.
+ * يعرض آخر المهام التي استدعت النموذج اللغوي، صفاً واحداً لكل مهمة/تنفيذ.
+ * قد تتضمن المهمة الواحدة عدة استدعاءات للنموذج (تخطيط ثم صياغة بعد الأدوات)،
+ * لذلك نجمعها في صف واحد بدلاً من تكرار المهمة نفسها لكل استدعاء.
  */
 function collectRecentInvocations(
   runs: Run[],
@@ -58,44 +59,29 @@ function collectRecentInvocations(
 ): ModelInvocation[] {
   const invocations: ModelInvocation[] = [];
   for (const run of runs) {
-    const llmSteps = run.steps
-      .map((step, index) => ({ step, index }))
-      .filter(({ step }) => step.type === "llm");
-    if (llmSteps.length > 0) {
-      for (const { step, index } of [...llmSteps].reverse()) {
-        const meta = step.meta ?? {};
-        const rawCall = meta.model_call;
-        invocations.push({
-          key: `${run.id}-step-${index}`,
-          runId: run.id,
-          task: run.task,
-          agentName: run.agent_name,
-          provider: run.provider,
-          model: String(meta.model ?? run.model ?? ""),
-          callNumber: typeof rawCall === "number" ? rawCall : null,
-          totalTokens:
-            Number(meta.input_tokens ?? 0) + Number(meta.output_tokens ?? 0),
-          createdAt: run.created_at,
-          status: run.status,
-        });
-      }
-    } else if (run.llm_calls > 0) {
-      invocations.push({
-        key: `${run.id}-run`,
-        runId: run.id,
-        task: run.task,
-        agentName: run.agent_name,
-        provider: run.provider,
-        model: run.model,
-        callNumber: null,
-        totalTokens: run.input_tokens + run.output_tokens,
-        createdAt: run.created_at,
-        status: run.status,
-      });
-    }
+    const llmSteps = run.steps.filter((step) => step.type === "llm");
+    if (llmSteps.length === 0 && run.llm_calls <= 0) continue;
+    const stepTokens = llmSteps.reduce(
+      (sum, step) =>
+        sum + Number(step.meta?.input_tokens ?? 0) + Number(step.meta?.output_tokens ?? 0),
+      0,
+    );
+    const lastStepMeta = llmSteps[llmSteps.length - 1]?.meta ?? {};
+    invocations.push({
+      key: `${run.id}`,
+      runId: run.id,
+      task: run.task,
+      agentName: run.agent_name,
+      provider: run.provider,
+      model: String(lastStepMeta.model ?? run.model ?? ""),
+      llmCalls: run.llm_calls || llmSteps.length,
+      totalTokens: stepTokens > 0 ? stepTokens : run.input_tokens + run.output_tokens,
+      createdAt: run.created_at,
+      status: run.status,
+    });
     if (invocations.length >= limit) break;
   }
-  return invocations.slice(0, limit);
+  return invocations;
 }
 
 const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: string }[] = [
@@ -217,7 +203,7 @@ export function Sidebar({
                     providers,
                     invocation.provider,
                   )} · ${invocation.model}${
-                    invocation.callNumber ? ` · استدعاء ${invocation.callNumber}` : ""
+                    invocation.llmCalls > 1 ? ` · ${invocation.llmCalls} استدعاءات نموذج` : ""
                   } · ${statusLabel(invocation.status)}${
                     invocation.totalTokens
                       ? ` · ${invocation.totalTokens} رمز`
@@ -232,7 +218,9 @@ export function Sidebar({
                     <span className="recent-run-title">{truncate(invocation.task, 36)}</span>
                     <span className="recent-run-meta">
                       <code dir="ltr">{invocation.model}</code>
-                      {invocation.callNumber ? ` · استدعاء ${invocation.callNumber}` : ""}
+                      {invocation.llmCalls > 1
+                        ? ` · ${invocation.llmCalls} استدعاءات`
+                        : ""}
                       {" · "}
                       {relativeTime(invocation.createdAt)}
                     </span>
