@@ -9,6 +9,12 @@ import type {
   IntegrationPayload,
   IntegrationTestResult,
   IntegrationUpdatePayload,
+  LangfuseExportResult,
+  LangfuseSettings,
+  LangfuseSettingsPayload,
+  LangfuseTestResult,
+  MetricsSnapshot,
+  MonitoringOverview,
   OAuthStartResult,
   OAuthStatus,
   Provider,
@@ -157,4 +163,37 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ decision, ...(note && note.trim() ? { note: note.trim() } : {}) }),
     }),
+  putRunFeedback: (runId: number, rating: 1 | -1, note = "") =>
+    request<Run>(`/runs/${runId}/feedback`, {
+      method: "PUT",
+      body: JSON.stringify({ rating, ...(note.trim() ? { note: note.trim() } : {}) }),
+    }),
+  clearRunFeedback: (runId: number) =>
+    request<Run>(`/runs/${runId}/feedback`, { method: "DELETE" }),
+  monitoringOverview: (days = 14, snapshotsLimit = 12) =>
+    request<MonitoringOverview>(
+      `/monitoring/overview?days=${encodeURIComponent(String(days))}&snapshots_limit=${encodeURIComponent(String(snapshotsLimit))}`,
+    ),
+  monitoringSnapshots: (limit = 30) =>
+    request<MetricsSnapshot[]>(`/monitoring/snapshots?limit=${encodeURIComponent(String(limit))}`),
+  createMonitoringSnapshot: (windowHours = 24) =>
+    request<MetricsSnapshot>(
+      `/monitoring/snapshots?window_hours=${encodeURIComponent(String(windowHours))}`,
+      { method: "POST" },
+    ),
+  langfuseSettings: () => request<LangfuseSettings>("/monitoring/langfuse"),
+  saveLangfuseSettings: (payload: LangfuseSettingsPayload) =>
+    request<LangfuseSettings>("/monitoring/langfuse", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteLangfuseSettings: () =>
+    request<LangfuseSettings>("/monitoring/langfuse", { method: "DELETE" }),
+  testLangfuse: () =>
+    request<LangfuseTestResult>("/monitoring/langfuse/test", { method: "POST" }),
+  exportLangfuse: (limit = 50) =>
+    request<LangfuseExportResult>(
+      `/monitoring/langfuse/export?limit=${encodeURIComponent(String(limit))}`,
+      { method: "POST" },
+    ),
 };

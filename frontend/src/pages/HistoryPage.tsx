@@ -214,6 +214,11 @@ export function HistoryPage({
     setSearch("");
   };
 
+  const updateRun = (updated: Run) => {
+    setDetailRun(updated);
+    setRuns((previous) => previous.map((run) => (run.id === updated.id ? updated : run)));
+  };
+
   return (
     <>
       <div className="page-scroll">
@@ -527,6 +532,7 @@ export function HistoryPage({
                 onDecideApproval={decideApproval}
                 approvalBusy={approvalBusy}
                 approvalError={approvalError}
+                onRunUpdated={updateRun}
               />
             )}
           </aside>

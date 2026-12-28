@@ -1,7 +1,10 @@
 """خدمات التطبيق: تنفيذ مهمة وكيل وحفظ نتيجتها في السجل واستئناف التنفيذ بعد الموافقة."""
 from __future__ import annotations
 
+import logging
+
 from .attachments import prepare_message_with_attachments
+from .monitoring.langfuse import maybe_auto_export_run
 from .repositories import (
     create_run,
     get_agent,
@@ -12,6 +15,15 @@ from .repositories import (
 from .runtime import execute_agent
 from .runtime.graph import AgentExecutionResult, _trace
 from .schemas import AgentOut, RunApprovalIn, RunOut
+
+logger = logging.getLogger("wakil.services")
+
+
+async def _maybe_export_to_langfuse(run: RunOut) -> None:
+    try:
+        await maybe_auto_export_run(run)
+    except Exception:
+        logger.exception("Langfuse export failed for run %s", run.id)
 
 
 class AgentNotFoundError(Exception):
@@ -77,7 +89,9 @@ async def execute_and_record(
         user_content=user_content,
         images=images,
     )
-    return _record_result(agent, task, result)
+    run = _record_result(agent, task, result)
+    await _maybe_export_to_langfuse(run)
+    return run
 
 
 async def decide_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
@@ -123,6 +137,7 @@ async def decide_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
             internal_state=None,
         )
         assert updated is not None
+        await _maybe_export_to_langfuse(updated)
         return updated
 
     pending = run.pending_approval
@@ -156,4 +171,5 @@ async def decide_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
         internal_state=result.internal_state,
     )
     assert updated is not None
+    await _maybe_export_to_langfuse(updated)
     return updated

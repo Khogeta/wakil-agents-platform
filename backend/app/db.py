@@ -84,7 +84,53 @@ CREATE TABLE IF NOT EXISTS runs (
     model TEXT NOT NULL DEFAULT 'demo-agent',
     internal_state TEXT,
     pending_approval TEXT,
+    feedback_rating INTEGER,
+    feedback_note TEXT NOT NULL DEFAULT '',
+    feedback_at TEXT,
     created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS metrics_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    captured_at TEXT NOT NULL,
+    window_hours INTEGER NOT NULL DEFAULT 24,
+    runs_count INTEGER NOT NULL DEFAULT 0,
+    completed_count INTEGER NOT NULL DEFAULT 0,
+    failed_count INTEGER NOT NULL DEFAULT 0,
+    awaiting_count INTEGER NOT NULL DEFAULT 0,
+    success_rate REAL NOT NULL DEFAULT 0,
+    avg_duration_ms INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    llm_calls INTEGER NOT NULL DEFAULT 0,
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    tool_errors INTEGER NOT NULL DEFAULT 0,
+    truncated_count INTEGER NOT NULL DEFAULT 0,
+    rated_count INTEGER NOT NULL DEFAULT 0,
+    positive_count INTEGER NOT NULL DEFAULT 0,
+    negative_count INTEGER NOT NULL DEFAULT 0,
+    satisfaction_rate REAL NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'scheduled'
+);
+
+CREATE TABLE IF NOT EXISTS langfuse_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    enabled INTEGER NOT NULL DEFAULT 0,
+    host TEXT NOT NULL DEFAULT 'https://cloud.langfuse.com',
+    public_key TEXT NOT NULL DEFAULT '',
+    secret_key TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS langfuse_exports (
+    run_id INTEGER PRIMARY KEY,
+    trace_id TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'exported',
+    error TEXT NOT NULL DEFAULT '',
+    exported_at TEXT,
+    updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS integrations (
@@ -176,6 +222,7 @@ CREATE INDEX IF NOT EXISTS idx_runs_created ON runs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_documents_created ON documents(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_chunks_document ON document_chunks(document_id, chunk_index);
 CREATE INDEX IF NOT EXISTS idx_attachments_created ON attachments(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_metrics_snapshots_captured ON metrics_snapshots(captured_at DESC);
 """
 
 # أعمدة OAuth المضافة إلى جدول التكاملات (تُستخدم أيضاً لترقية قواعد البيانات القائمة).
@@ -211,6 +258,13 @@ def init_db() -> None:
             conn.execute("ALTER TABLE runs ADD COLUMN internal_state TEXT")
         if "pending_approval" not in run_columns:
             conn.execute("ALTER TABLE runs ADD COLUMN pending_approval TEXT")
+        # تقييم جودة الإجابات (للمراقبة والتقييم في المرحلة الخامسة).
+        if "feedback_rating" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN feedback_rating INTEGER")
+        if "feedback_note" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN feedback_note TEXT NOT NULL DEFAULT ''")
+        if "feedback_at" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN feedback_at TEXT")
         # ترقية قواعد البيانات القائمة لدعم ربط حسابات MCP عبر OAuth.
         integration_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(integrations)").fetchall()

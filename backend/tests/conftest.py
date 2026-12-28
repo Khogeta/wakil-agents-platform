@@ -43,6 +43,19 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     for key in _KEY_VARS:
         # تفريغ متغيرات المفاتيح يمنع تأثير ملف ‎.env المحلي على نتائج الاختبار
         monkeypatch.setenv(key, "")
+    for key in (
+        "LANGFUSE_ENABLED",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "LANGFUSE_HOST",
+        "LANGFUSE_BASEURL",
+        "WAKIL_LANGFUSE_ENABLED",
+        "WAKIL_LANGFUSE_PUBLIC_KEY",
+        "WAKIL_LANGFUSE_SECRET_KEY",
+        "WAKIL_LANGFUSE_HOST",
+    ):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("WAKIL_METRICS_INTERVAL_SECONDS", "3600")
 
     from backend.app.config import get_settings
     from backend.app.skills import reset_skill_cache

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import type { Agent, AttachmentInfo, Provider, Run, SkillInfo, ToolInfo } from "../types";
 import { api, ApiError } from "../lib/api";
+import { RunFeedback } from "../components/RunFeedback";
 import {
   formatDateTime,
   formatDuration,
@@ -313,7 +314,15 @@ function suggestionsFor(agent: Agent | null, tools: ToolInfo[]): Suggestion[] {
   ];
 }
 
-function RunSummaryBar({ run, onInspect }: { run: Run; onInspect: () => void }) {
+function RunSummaryBar({
+  run,
+  onInspect,
+  onRunUpdated,
+}: {
+  run: Run;
+  onInspect: () => void;
+  onRunUpdated?: (run: Run) => void;
+}) {
   const totalTokens = run.input_tokens + run.output_tokens;
   const tone =
     run.status === "completed" ? "" : run.status === "awaiting_approval" ? "is-awaiting" : "is-failed";
@@ -332,6 +341,7 @@ function RunSummaryBar({ run, onInspect }: { run: Run; onInspect: () => void }) 
       <span className="run-bar-stat" title="زمن التنفيذ الكلي">
         <Clock size={13} /> {formatDuration(run.duration_ms)}
       </span>
+      <RunFeedback run={run} compact onChange={onRunUpdated} />
       <button type="button" className="trace-btn" onClick={onInspect}>
         <Activity size={14} />
         أثر التنفيذ
@@ -412,6 +422,15 @@ export function ChatPage({
   const inspect = (run: Run) => {
     setInspectorRun(run);
     setInspectorOpen(true);
+  };
+
+  const applyRunUpdate = (updated: Run) => {
+    setMessages((previous) =>
+      previous.map((entry) =>
+        entry.run && entry.run.id === updated.id ? { ...entry, run: updated } : entry,
+      ),
+    );
+    setInspectorRun((previous) => (previous && previous.id === updated.id ? updated : previous));
   };
 
   const openFilePicker = () => {
@@ -894,7 +913,11 @@ export function ChatPage({
                             )}
                             <MarkdownContent content={run.final_output} />
                             <SourceCitations citations={collectRunCitations(run)} />
-                            <RunSummaryBar run={run} onInspect={() => inspect(run)} />
+                            <RunSummaryBar
+                              run={run}
+                              onInspect={() => inspect(run)}
+                              onRunUpdated={applyRunUpdate}
+                            />
                           </>
                         )}
 
@@ -918,7 +941,11 @@ export function ChatPage({
                                 </div>
                               </div>
                             )}
-                            <RunSummaryBar run={run} onInspect={() => inspect(run)} />
+                            <RunSummaryBar
+                              run={run}
+                              onInspect={() => inspect(run)}
+                              onRunUpdated={applyRunUpdate}
+                            />
                           </>
                         )}
 
@@ -934,7 +961,11 @@ export function ChatPage({
                                 <p>{run.error || "حدث خطأ أثناء التنفيذ. راجع أثر التنفيذ لمعرفة التفاصيل."}</p>
                               </div>
                             </div>
-                            <RunSummaryBar run={run} onInspect={() => inspect(run)} />
+                            <RunSummaryBar
+                              run={run}
+                              onInspect={() => inspect(run)}
+                              onRunUpdated={applyRunUpdate}
+                            />
                           </>
                         )}
 
@@ -1125,6 +1156,7 @@ export function ChatPage({
                 tools={tools}
                 skills={skills}
                 onClose={() => setInspectorOpen(false)}
+                onRunUpdated={applyRunUpdate}
               />
             </aside>
           </>

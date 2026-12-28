@@ -6,8 +6,8 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..attachments import AttachmentError
-from ..repositories import get_run, list_runs
-from ..schemas import RunApprovalIn, RunCreate, RunListOut, RunOut
+from ..repositories import clear_run_feedback, get_run, list_runs, set_run_feedback
+from ..schemas import RunApprovalIn, RunCreate, RunFeedbackIn, RunListOut, RunOut
 from ..services import (
     AgentNotFoundError,
     RunApprovalError,
@@ -68,3 +68,27 @@ async def api_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
         raise HTTPException(status_code=404, detail=exc.message) from exc
     except RunApprovalError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.message) from exc
+
+
+@router.put(
+    "/{run_id}/feedback",
+    response_model=RunOut,
+    summary="تقييم جودة إجابة تنفيذ (إعجاب أو عدم إعجاب مع ملاحظة اختيارية)",
+)
+def api_run_feedback(run_id: int, payload: RunFeedbackIn) -> RunOut:
+    updated = set_run_feedback(run_id, payload.rating, payload.note)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="التنفيذ المطلوب غير موجود.")
+    return updated
+
+
+@router.delete(
+    "/{run_id}/feedback",
+    response_model=RunOut,
+    summary="مسح تقييم الجودة عن تنفيذ",
+)
+def api_clear_run_feedback(run_id: int) -> RunOut:
+    updated = clear_run_feedback(run_id)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="التنفيذ المطلوب غير موجود.")
+    return updated

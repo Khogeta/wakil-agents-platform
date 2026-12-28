@@ -23,6 +23,10 @@
     <td width="50%" align="center"><img src="docs/screenshots/skills.png" alt="مكتبة المهارات" width="400" /><br/><sub><b>المهارات</b> — منهجيات جاهزة تُركَّب على الوكلاء</sub></td>
     <td width="50%" align="center"><img src="docs/screenshots/providers.png" alt="المزوّدون" width="400" /><br/><sub><b>المزوّدون</b> — مفاتيح API والنماذج المحلية</sub></td>
   </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/screenshots/monitoring.png" alt="المراقبة والتقييم" width="400" /><br/><sub><b>المراقبة</b> — مؤشرات الأداء والجودة والكلفة وتكامل Langfuse</sub></td>
+    <td width="50%" align="center"><img src="docs/screenshots/integrations.png" alt="التكاملات الخارجية" width="400" /><br/><sub><b>التكاملات</b> — ربط أدوات MCP وREST مع الموافقة البشرية</sub></td>
+  </tr>
 </table>
 
 ## أبرز القدرات
@@ -36,6 +40,7 @@
 - **مرفقات المحادثة**: حتى 5 ملفات أو صور في الرسالة (20 م.ب لكل مرفق): نصوص وأكواد وMarkdown وCSV/JSON وPDF وOffice وOpenDocument وRTF، وصور PNG/JPEG/WebP/GIF تُرسل لنماذج الرؤية.
 - **مهارات قابلة لإعادة الاستخدام**: ملفات JSON في `backend/data/skills` تُحمَّل ديناميكياً وتُفحص صلاحيات أدواتها قبل التركيب.
 - **أثر تنفيذ كامل**: خطوات النموذج والأدوات والمدخلات والمخرجات والرموز والمدة والتكلفة، مع صفحة سجل للبحث والتصفية وحسم الموافقات.
+- **المراقبة والتقييم (المرحلة الخامسة)**: صفحة «المراقبة» بلوحة مؤشرات للأداء والجودة والكلفة (7/14/30/90 يوماً)، ورسم يومي وتوزيع حسب الوكيل والمزوّد والأداة، وتقييم الإجابات من المحادثة والسجل، ولقطات دورية تُحفظ تلقائياً، وتكامل Langfuse لتصدير الآثار والتقييمات.
 - **واجهة عربية RTL**: محادثة حديثة، منتقي وكيل، اقتراحات جاهزة، لوحة أثر جانبية، وصفحات لكل قسم، مع بيانات بداية جاهزة (3 وكلاء، 4 تنفيذات، 4 مهارات، 4 ملفات معرفة).
 - **سمات مظهر متعددة**: كريمي (الافتراضي)، أبيض، أسود، أزرق ليلي، وبنفسجي، تُبدَّل من زر «المظهر» أسفل الشريط الجانبي وتُحفظ محلياً.
 
@@ -48,7 +53,8 @@
                                          ├─ الأدوات الأصلية + أدوات MCP/REST
                                          ├─ المستندات: PDF/CSV → تقطيع → تضمينات محلية → SQLite
                                          ├─ المهارات: backend/data/skills/*.json + فحص الأدوات المطلوبة
-                                         └─ التخزين: wakil.db (الوكلاء + التنفيذات + المستندات + المرفقات) · business.db
+                                         ├─ المراقبة: مؤشرات وتقييمات + لقطات دورية + Langfuse
+                                         └─ التخزين: wakil.db (الوكلاء + التنفيذات + المستندات + المرفقات + المراقبة) · business.db
 ```
 
 - **المسار الحقيقي**: `langchain-openai` (`ChatOpenAI`) مع عناوين متوافقة مع OpenAI وإرسال تعريفات الأدوات بصيغة Tool Calling القياسية.
@@ -136,6 +142,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | `OLLAMA_BASE_URL` | عنوان خادم محلي متوافق مع OpenAI (أو `WAKIL_OLLAMA_BASE_URL`) | `http://localhost:11434/v1` |
 | `WAKIL_LLM_TIMEOUT_SECONDS` | مهلة المزوّدات السحابية بالثواني (5–7200) | `120` |
 | `WAKIL_LOCAL_LLM_TIMEOUT_SECONDS` | مهلة المزوّد المحلي بالثواني (5–7200) بلا إعادة محاولة | `900` |
+| `WAKIL_METRICS_INTERVAL_SECONDS` | فترة اللقطات الدورية لمقاييس الجودة والكلفة بالثواني (0 لتعطيلها) | `3600` |
+| `LANGFUSE_ENABLED` | تفعيل التصدير التلقائي إلى Langfuse من البيئة (أو `WAKIL_LANGFUSE_ENABLED`) | `false` |
+| `LANGFUSE_PUBLIC_KEY` | مفتاح Langfuse العام (أو `WAKIL_LANGFUSE_PUBLIC_KEY`) | غير مضبوط |
+| `LANGFUSE_SECRET_KEY` | مفتاح Langfuse السري (أو `WAKIL_LANGFUSE_SECRET_KEY`) | غير مضبوط |
+| `LANGFUSE_HOST` | عنوان خدمة Langfuse (أو `LANGFUSE_BASEURL` / `WAKIL_LANGFUSE_HOST`) | `https://cloud.langfuse.com` |
 | `WAKIL_API_TARGET` | (للواجهة في وضع التطوير) عنوان تمرير طلبات `/api` | `http://127.0.0.1:8000` |
 
 ### المزوّدون المدعومون
@@ -253,6 +264,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 - **الاقتطاع**: عند بلوغ السقف يُسجَّل `meta.truncated` و`output_truncated` ويظهر تنبيه عربي في المحادثة ولوحة الأثر لرفع السقف.
 - **الذاكرة**: نافذة قصيرة من ملخصات آخر المهام الناجحة (`memory_enabled` و`memory_window`) تُمرَّر ضمن سياق المهمة الجديدة، بينما تأتي الذاكرة طويلة المدى من المستندات المرفوعة عبر `document_search`.
 
+### المراقبة والتقييم (المرحلة الخامسة)
+
+صفحة **«المراقبة»** (`#/monitoring`) تجمع لوحة قياس شاملة:
+
+- **المؤشرات**: إجمالي التنفيذات ونسبة النجاح ومتوسط المدة والرموز والتكلفة ورضا المستخدمين، مع مؤشرات جودة (أخطاء الأدوات، الاقتطاع، طلبات الموافقة، عدد التقييمات) واختيار الفترة (7/14/30/90 يوماً).
+- **التحليلات**: رسم يومي مكدّس (مكتمل/فشل/بانتظار الموافقة)، توزيع المزوّدين والنماذج، أداء الوكلاء، واستخدام الأدوات (الاستدعاءات والأخطاء ومتوسط المدة)، وأحدث التقييمات والتنفيذات الفاشلة مع فتح أي تنفيذ في السجل.
+- **تقييم الجودة**: زرّا إعجاب/عدم إعجاب مع ملاحظة اختيارية في المحادثة ولوحة «أثر التنفيذ» ودرج السجل، تُحفظ في حقول `feedback_rating` و`feedback_note` و`feedback_at` بجدول `runs` وتُستخدم في حساب الرضا وفي تصدير Langfuse.
+- **اللقطات الدورية**: تُحفظ لقطة عند إقلاع الخادم ثم كل `WAKIL_METRICS_INTERVAL_SECONDS` (افتراضياً 3600 ثانية) في جدول `metrics_snapshots`، ويمكن أخذ لقطة يدوية بزر «لقطة الآن» أو `POST /api/monitoring/snapshots`. القيمة `0` للفاصل تعطّل اللقطات الدورية.
+- **Langfuse**: من بطاقة «تكامل Langfuse» أدخل Host وPublic Key وSecret Key (يُحفظ محلياً ويُقنّع سره)، وفعّل التصدير التلقائي أو صدّر التنفيذات غير المصدَّرة يدوياً. يُرسل كل تنفيذ كأثر `trace` مع استدعاءات النموذج (`generation`) وخطوات الأدوات والموافقات (`span`) وتقييم المستخدم (`score`)، وتُسجَّل النتائج في `langfuse_exports` لإعادة المحاولة عند الفشل. يمكن ضبط الإعدادات عبر متغيرات البيئة بدلاً من الواجهة، ولا يحتاج التكامل إلى مكتبة إضافية (يستخدم `httpx`).
+
 ### الوضع التجريبي
 
 - **يفعله**: يفهم المهام العربية الشائعة المرتبطة ببيانات البذرة، ويخطّط أوامر `file_create`/`file_edit` الصريحة، ويستدعي الأدوات المصرّح بها فعلياً عبر محرّك LangGraph نفسه، ويصوغ الإجابة من المخرجات الفعلية مع الإشارة إلى الوضع التجريبي.
@@ -301,8 +322,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | `DELETE` | `/api/agents/{agent_id}` | حذف وكيل مع الإبقاء على سجل تنفيذاته |
 | `POST` | `/api/runs` | تشغيل وكيل: `{ "agent_id", "task", "attachment_ids"? }`؛ `task` فارغ مسموح عند وجود مرفقات |
 | `POST` | `/api/runs/{run_id}/approval` | حسم الموافقة `{ "decision": "approve" \| "reject", "note"? }` واستئناف التنفيذ |
+| `PUT` | `/api/runs/{run_id}/feedback` | تقييم جودة الإجابة: `{ "rating": 1 \| -1, "note"? }` |
+| `DELETE` | `/api/runs/{run_id}/feedback` | مسح تقييم الجودة عن التنفيذ |
 | `GET` | `/api/runs` | سجل التنفيذ مع `agent_id` و`status` و`limit` (1–100) و`offset` |
 | `GET` | `/api/runs/{run_id}` | تفاصيل تنفيذ واحد مع خطواته وطلب الموافقة المعلّق إن وُجد |
+| `GET` | `/api/monitoring/overview` | لوحة المراقبة: المؤشرات والجودة والاتجاه اليومي وتوزيع الوكلاء والمزوّدين والأدوات (`days` و`snapshots_limit`) |
+| `GET` | `/api/monitoring/snapshots` | قائمة اللقطات الدورية المحفوظة (`limit`) |
+| `POST` | `/api/monitoring/snapshots` | حفظ لقطة مقاييس الآن (`window_hours` من 1 إلى 720) |
+| `GET` | `/api/monitoring/langfuse` | إعدادات Langfuse وحالة التصدير دون كشف السر |
+| `PUT` | `/api/monitoring/langfuse` | حفظ إعدادات Langfuse (`enabled` و`host` و`public_key` و`secret_key` اختياري) |
+| `DELETE` | `/api/monitoring/langfuse` | حذف إعدادات Langfuse المحفوظة داخل التطبيق |
+| `POST` | `/api/monitoring/langfuse/test` | اختبار الاتصال بخدمة Langfuse |
+| `POST` | `/api/monitoring/langfuse/export` | تصدير التنفيذات غير المصدَّرة إلى Langfuse (`limit` حتى 200) |
 
 </details>
 
@@ -342,7 +373,7 @@ Content-Type: application/json
 }
 ```
 
-يعيد `RunOut` الحقول `status` و`final_output` و`steps` و`llm_calls` و`tool_calls` و`input_tokens` و`output_tokens` و`cost_usd` و`duration_ms` و`output_truncated` و`pending_approval` (يحوي `tool_name` و`tool_title` و`integration_id` و`integration_name` و`integration_kind` و`arguments` و`reason` و`requested_at`، ولأدوات الملفات `files_dir` و`integration_kind="builtin"`). أثناء انتظار الموافقة يعيد `POST /api/runs` حالة `awaiting_approval` فوراً، ثم يُستأنف التنفيذ نفسه عبر `/approval`؛ القرار المكرر يعيد `409` وغير الموجود `404`.
+يعيد `RunOut` الحقول `status` و`final_output` و`steps` و`llm_calls` و`tool_calls` و`input_tokens` و`output_tokens` و`cost_usd` و`duration_ms` و`output_truncated` و`feedback` (تقييم المستخدم إن وُجد: `rating` و`note` و`updated_at`) و`pending_approval` (يحوي `tool_name` و`tool_title` و`integration_id` و`integration_name` و`integration_kind` و`arguments` و`reason` و`requested_at`، ولأدوات الملفات `files_dir` و`integration_kind="builtin"`). أثناء انتظار الموافقة يعيد `POST /api/runs` حالة `awaiting_approval` فوراً، ثم يُستأنف التنفيذ نفسه عبر `/approval`؛ القرار المكرر يعيد `409` وغير الموجود `404`.
 
 حدود التحقق: الاسم 2–60 حرفاً، التعليمات 10–8000 حرف، الأدوات والمهارات حتى 12 لكل منهما، `max_steps` 1–12، `max_output_tokens` 0–32768، `memory_window` 0–10، ونص المهمة حتى 4000 حرف. الخطأ `422` يعيد رسالة عربية تحدد الحقول.
 
@@ -377,12 +408,13 @@ Content-Type: application/json
 │   │   ├── services.py          # تشغيل الوكلاء وحسم الموافقات
 │   │   ├── seed.py              # الوكلاء والتنفيذات التجريبية
 │   │   ├── business_data.py     # قاعدة بيانات الأعمال التجريبية
-│   │   ├── api/                 # agents · runs · catalog · skills · integrations · providers · documents · attachments
+│   │   ├── api/                 # agents · runs · catalog · skills · integrations · providers · documents · attachments · monitoring
 │   │   ├── runtime/             # graph · demo_model · providers · provider_probe · openai_adapter · prompts · pricing · token_policy
 │   │   ├── integrations/        # store · clients (MCP/REST) · oauth · service
 │   │   ├── skills/              # loader.py
 │   │   ├── documents/           # parser · chunking · embeddings · service
 │   │   ├── attachments/         # extractor · service · errors
+│   │   ├── monitoring/          # metrics.py (التجميع واللقطات) · langfuse.py (الإعدادات والتصدير) · scheduler.py
 │   │   └── tools/               # registry · calculator · database_lookup · file_reader · file_create · file_edit · document_search
 │   ├── data/files/              # ملفات المعرفة العربية
 │   ├── data/skills/             # تعريفات المهارات (JSON)
@@ -392,10 +424,10 @@ Content-Type: application/json
 ├── desktop.py                   # غلاف سطح المكتب (pywebview) واختبار الدخان
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/               # ChatPage · AgentsPage · DocumentsPage · SkillsPage · ProvidersPage · IntegrationsPage · HistoryPage · ToolsPage
-│   │   ├── components/          # Sidebar · AgentPicker · AgentFormModal · ApprovalCard · RunInspector · SourceCitations ...
-│   │   ├── lib/                 # api.ts · format.ts · citations.ts · tools.ts
-│   │   ├── styles/              # base.css · chat.css · pages.css · responsive.css
+│   │   ├── pages/               # ChatPage · AgentsPage · DocumentsPage · SkillsPage · ProvidersPage · IntegrationsPage · HistoryPage · MonitoringPage · ToolsPage
+│   │   ├── components/          # Sidebar · AgentPicker · AgentFormModal · ApprovalCard · RunInspector · RunFeedback · SourceCitations · ThemeSwitcher ...
+│   │   ├── lib/                 # api.ts · format.ts · citations.ts · tools.ts · theme.ts
+│   │   ├── styles/              # base.css · chat.css · pages.css · responsive.css · monitoring.css · themes.css
 │   │   ├── App.tsx · main.tsx · types.ts
 │   │   └── ...
 │   ├── public/favicon.svg
@@ -415,7 +447,8 @@ Content-Type: application/json
 - `#/skills` — مكتبة المهارات وأخطاء التحميل وإعادة التحميل من القرص.
 - `#/providers` — مفاتيح API وعنوان Ollama / LM Studio والنماذج المخصصة واختبار الاتصال وسقوف الإخراج.
 - `#/integrations` — إضافة تكاملات MCP/REST وتعديلها واختبارها وOAuth وحالة الاتصال.
-- `#/history` — سجل التنفيذ مع البحث والتصفية وفتح التفاصيل عبر `#/history?run=<id>`.
+- `#/history` — سجل التنفيذ مع البحث والتصفية وفتح التفاصيل عبر `#/history?run=<id>` وتقييم الجودة.
+- `#/monitoring` — لوحة المراقبة: المؤشرات والجودة والرسوم اليومية وتوزيع الوكلاء والمزوّدين والأدوات، والتقييمات الأخيرة، واللقطات الدورية، وإعدادات Langfuse والتصدير.
 - `#/tools` — سجل الأدوات ومخططاتها وضوابط الموافقة والمجلد الفعّال لملفات المعرفة.
 
 > خارطة المراحل موجودة في هذا الملف فقط؛ لا تعرضها الواجهة.
@@ -426,7 +459,7 @@ Content-Type: application/json
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-تغطي **207 اختبارات** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
+تغطي **216 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
 
 - `test_tools.py` — الأدوات الأصلية الست وصلاحياتها وحدودها وتقليم مخرجاتها.
 - `test_file_tools.py` — أمان `file_create`/`file_edit` والنسخ الاحتياطية والموافقة والاستئناف.
@@ -437,21 +470,23 @@ Content-Type: application/json
 - `test_providers.py` — حفظ المفاتيح والعناوين والنماذج المخصصة، الاختبار، سياسات السقوف، والمهلات.
 - `test_integrations.py` — تكاملات MCP/REST والتحقق والمصادقة والموافقة والاستئناف.
 - `test_oauth.py` — اكتشاف OAuth وDCR وPKCE والتجديد والفصل وعدم كشف الأسرار.
+- `test_monitoring.py` — تقييمات الجودة، لوحة المراقبة والتجميع حسب الوكيل والمزوّد والأداة، اللقطات الدورية ونوافذها الزمنية، إعدادات Langfuse وقناع السر، الاختبار والتصدير وإعادة المحاولة والتصدير التلقائي، وترقية قواعد البيانات القديمة.
 - `test_desktop.py` — نسخ ملفات البذرة الناقصة واحترام `WAKIL_DATA_DIR` واختيار منفذ حر.
 
 ## خارطة المراحل
 
-المراحل الأربع الأولى مفعّلة بالكامل، والمراحل التالية لم تُنفَّذ بعد:
+المراحل الخمس الأولى مفعّلة بالكامل، والمرحلة التالية لم تُنفَّذ بعد:
 
 3. ✅ **بروتوكول MCP والتكاملات**: MCP عبر Streamable HTTP وواجهات REST مع الموافقة البشرية.
 4. ✅ **الذاكرة والاسترجاع**: PDF/CSV وتقطيع وتضمينات محلية وRAG بمراجع موثقة وأداة `document_search`.
-5. **المراقبة والتقييم الموسّع**: لوحات متابعة أغنى وتكامل مع Langfuse ومقاييس دورية للجودة والكلفة.
+5. ✅ **المراقبة والتقييم الموسّع** (مفعّلة): لوحة مراقبة غنية، تقييم جودة الإجابات، لقطات دورية للجودة والكلفة، وتصدير آثار التنفيذ والتقييمات إلى Langfuse.
 6. **تدفّق متعدد الوكلاء**: وكيل مشرف يوزّع المهام ونقاط حفظ للاستئناف ومجموعات تقييم واختبارات انحدار.
 
 ## ملاحظات تشغيلية
 
 - **إعادة التهيئة**: أوقف الخادم ثم احذف `backend/data/wakil.db` و`backend/data/business.db` ومجلد `documents` ثم أعد التشغيل. بيانات البذر لا تُعاد إذا وُجدت علاماتها في جدول `meta`.
-- **التخزين المحلي**: إعدادات المزوّدين في `provider_settings`، والتكاملات وأسرارها في `integrations`، والمستندات ومقاطعها في `documents`/`document_chunks`، والمرفقات في `attachments` داخل `wakil.db` (أو ما يقابلها في `%LOCALAPPDATA%\Wakil\data`). الأسرار غير مشفّرة على القرص؛ احمِ جهازك وحسابك. في نسخة سطح المكتب تُحفظ المستندات في `documents` وملفات المعرفة في `files` والنسخ الاحتياطية في `file_backups` داخل مجلد البيانات.
+- **التخزين المحلي**: إعدادات المزوّدين في `provider_settings`، والتكاملات وأسرارها في `integrations`، والمستندات ومقاطعها في `documents`/`document_chunks`، والمرفقات في `attachments`، وتقييمات الجودة في أعمدة `runs`، ولقطات المراقبة في `metrics_snapshots`، وإعدادات Langfuse ونتائج تصديرها في `langfuse_settings` و`langfuse_exports` داخل `wakil.db` (أو ما يقابلها في `%LOCALAPPDATA%\Wakil\data`). الأسرار غير مشفّرة على القرص؛ احمِ جهازك وحسابك. في نسخة سطح المكتب تُحفظ المستندات في `documents` وملفات المعرفة في `files` والنسخ الاحتياطية في `file_backups` داخل مجلد البيانات.
+- **المراقبة وLangfuse**: تُحفظ إعدادات Langfuse وسرّه (غير مشفّر) محلياً ولا يُعاد السر كاملاً في أي استجابة. عند تفعيل التصدير تُرسل بيانات التنفيذ (المهمة والإجابة والخطوات والرموز والتكلفة والتقييم) إلى خدمة Langfuse التي ربطتها، ولا يُرسل شيء عند تعطيله. تعمل اللقطات الدورية بخيط خلفي خفيف وتُلغى بأمان عند إيقاف الخادم، ويمكن تعطيلها بـ `WAKIL_METRICS_INTERVAL_SECONDS=0`.
 - **إعدادات التكاملات**: تُحفظ في `integrations` وتُرقّى الجداول القديمة تلقائياً عند الإقلاع (أعمدة `runs` الجديدة وأعمدة OAuth). خادم استقبال OAuth المؤقت يعمل على `127.0.0.1` ويُغلق بعد الإكمال أو الإلغاء أو انتهاء الصلاحية.
 - **المهل**: المزوّد المحلي 900 ثانية بلا إعادة محاولة، والسحابي 120 ثانية بمحاولة واحدة، ويمكن تغييرهما عبر `WAKIL_LOCAL_LLM_TIMEOUT_SECONDS` و`WAKIL_LLM_TIMEOUT_SECONDS` ثم إعادة التشغيل.
 - **المهارات**: عدّل ملفات JSON في `backend/data/skills` ثم أعد التحميل من الصفحة أو `POST /api/skills/reload`؛ الملفات غير الصالحة تُتجاهل وتظهر أخطاؤها. ترقية القواعد القديمة تضيف `skills` و`max_output_tokens` تلقائياً.

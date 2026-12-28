@@ -185,6 +185,22 @@ class PendingApprovalOut(BaseModel):
     requested_at: str
 
 
+class RunFeedbackOut(BaseModel):
+    rating: Literal[1, -1]
+    note: str = ""
+    updated_at: str = ""
+
+
+class RunFeedbackIn(BaseModel):
+    rating: Literal[1, -1]
+    note: str = Field(default="", max_length=500)
+
+    @field_validator("note")
+    @classmethod
+    def _strip_note(cls, value: str) -> str:
+        return value.strip()
+
+
 class RunOut(BaseModel):
     id: int
     agent_id: str
@@ -206,6 +222,8 @@ class RunOut(BaseModel):
     output_truncated: bool = False
     # يكون ممتلئاً عندما تتوقف المهمة بانتظار موافقة المستخدم على أداة خارجية حساسة أو أداة كتابة ملفات محلية.
     pending_approval: PendingApprovalOut | None = None
+    # تقييم جودة الإجابة من المستخدم (المرحلة الخامسة).
+    feedback: RunFeedbackOut | None = None
     created_at: str
 
     @property
@@ -478,6 +496,181 @@ class HealthOut(BaseModel):
     version: str
     database: str
     demo_ready: bool
+
+
+class MonitoringTotalsOut(BaseModel):
+    runs_count: int = 0
+    completed_count: int = 0
+    failed_count: int = 0
+    awaiting_count: int = 0
+    success_rate: float = 0.0
+    avg_duration_ms: int = 0
+    llm_calls: int = 0
+    tool_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    total_tokens: int = 0
+    cost_usd: float = 0.0
+
+
+class MonitoringQualityOut(BaseModel):
+    rated_count: int = 0
+    positive_count: int = 0
+    negative_count: int = 0
+    satisfaction_rate: float = 0.0
+    truncated_count: int = 0
+    truncated_rate: float = 0.0
+    tool_errors: int = 0
+    tool_error_rate: float = 0.0
+    approvals_approved: int = 0
+    approvals_rejected: int = 0
+    pending_approvals: int = 0
+
+
+class DailyMetricOut(BaseModel):
+    date: str
+    runs: int = 0
+    completed: int = 0
+    failed: int = 0
+    awaiting: int = 0
+    tokens: int = 0
+    cost_usd: float = 0.0
+    avg_duration_ms: int = 0
+
+
+class AgentMetricOut(BaseModel):
+    agent_id: str
+    agent_name: str
+    runs: int = 0
+    completed: int = 0
+    failed: int = 0
+    success_rate: float = 0.0
+    avg_duration_ms: int = 0
+    total_tokens: int = 0
+    cost_usd: float = 0.0
+    tool_calls: int = 0
+    rated_count: int = 0
+    positive_count: int = 0
+    negative_count: int = 0
+    satisfaction_rate: float = 0.0
+
+
+class ProviderMetricOut(BaseModel):
+    provider: str
+    model: str
+    runs: int = 0
+    completed: int = 0
+    failed: int = 0
+    success_rate: float = 0.0
+    total_tokens: int = 0
+    cost_usd: float = 0.0
+    avg_duration_ms: int = 0
+
+
+class ToolUsageMetricOut(BaseModel):
+    tool: str
+    calls: int = 0
+    errors: int = 0
+    avg_duration_ms: int = 0
+
+
+class RecentFeedbackOut(BaseModel):
+    run_id: int
+    agent_name: str
+    task: str
+    rating: Literal[1, -1]
+    note: str = ""
+    updated_at: str = ""
+
+
+class RecentFailureOut(BaseModel):
+    run_id: int
+    agent_name: str
+    task: str
+    error: str = ""
+    created_at: str = ""
+
+
+class MetricsSnapshotOut(BaseModel):
+    id: int
+    captured_at: str
+    window_hours: int = 24
+    source: str = "scheduled"
+    runs_count: int = 0
+    completed_count: int = 0
+    failed_count: int = 0
+    awaiting_count: int = 0
+    success_rate: float = 0.0
+    avg_duration_ms: int = 0
+    total_tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    llm_calls: int = 0
+    tool_calls: int = 0
+    tool_errors: int = 0
+    truncated_count: int = 0
+    rated_count: int = 0
+    positive_count: int = 0
+    negative_count: int = 0
+    satisfaction_rate: float = 0.0
+
+
+class MonitoringOverviewOut(BaseModel):
+    generated_at: str
+    range_days: int = 14
+    totals: MonitoringTotalsOut = Field(default_factory=MonitoringTotalsOut)
+    quality: MonitoringQualityOut = Field(default_factory=MonitoringQualityOut)
+    daily: list[DailyMetricOut] = Field(default_factory=list)
+    agents: list[AgentMetricOut] = Field(default_factory=list)
+    providers: list[ProviderMetricOut] = Field(default_factory=list)
+    tools: list[ToolUsageMetricOut] = Field(default_factory=list)
+    recent_feedback: list[RecentFeedbackOut] = Field(default_factory=list)
+    recent_failures: list[RecentFailureOut] = Field(default_factory=list)
+    snapshots: list[MetricsSnapshotOut] = Field(default_factory=list)
+
+
+class LangfuseSettingsOut(BaseModel):
+    enabled: bool = False
+    configured: bool = False
+    host: str = "https://cloud.langfuse.com"
+    public_key: str = ""
+    has_secret_key: bool = False
+    secret_key_masked: str = ""
+    saved_in_app: bool = False
+    source: Literal["app", "env", "none"] = "none"
+    exported_count: int = 0
+    failed_count: int = 0
+    pending_export_count: int = 0
+    last_export_at: str | None = None
+
+
+class LangfuseSettingsIn(BaseModel):
+    enabled: bool = False
+    host: str = Field(default="https://cloud.langfuse.com", max_length=500)
+    public_key: str = Field(default="", max_length=256)
+    secret_key: str | None = Field(default=None, max_length=512)
+
+    @field_validator("host", "public_key", "secret_key")
+    @classmethod
+    def _strip_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
+
+
+class LangfuseTestOut(BaseModel):
+    ok: bool
+    message: str
+    latency_ms: int = 0
+
+
+class LangfuseExportOut(BaseModel):
+    attempted: int = 0
+    exported: int = 0
+    failed: int = 0
+    errors: list[str] = Field(default_factory=list)
+    message: str = ""
 
 
 class StorageOut(BaseModel):

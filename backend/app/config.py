@@ -122,6 +122,27 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=120, ge=5, le=7200)
     local_llm_timeout_seconds: int = Field(default=900, ge=5, le=7200)
 
+    # المراقبة والتقييم (المرحلة الخامسة): تكامل Langfuse والمقاييس الدورية.
+    metrics_interval_seconds: int = Field(default=3600, ge=0, le=86400)
+    langfuse_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("LANGFUSE_ENABLED", "WAKIL_LANGFUSE_ENABLED"),
+    )
+    langfuse_public_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LANGFUSE_PUBLIC_KEY", "WAKIL_LANGFUSE_PUBLIC_KEY"),
+    )
+    langfuse_secret_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("LANGFUSE_SECRET_KEY", "WAKIL_LANGFUSE_SECRET_KEY"),
+    )
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com",
+        validation_alias=AliasChoices(
+            "LANGFUSE_HOST", "LANGFUSE_BASEURL", "WAKIL_LANGFUSE_HOST"
+        ),
+    )
+
     ollama_base_url: str = Field(
         default="http://localhost:11434/v1",
         validation_alias=AliasChoices("OLLAMA_BASE_URL", "WAKIL_OLLAMA_BASE_URL"),

@@ -2,6 +2,7 @@ export type RouteName =
   | "chat"
   | "agents"
   | "history"
+  | "monitoring"
   | "tools"
   | "skills"
   | "documents"
@@ -319,6 +320,12 @@ export interface PendingApproval {
   requested_at: string;
 }
 
+export interface RunFeedback {
+  rating: 1 | -1;
+  note: string;
+  updated_at: string;
+}
+
 export interface Run {
   id: number;
   agent_id: string;
@@ -338,6 +345,7 @@ export interface Run {
   model: string;
   output_truncated: boolean;
   pending_approval?: PendingApproval | null;
+  feedback?: RunFeedback | null;
   created_at: string;
 }
 
@@ -346,6 +354,174 @@ export interface RunList {
   total: number;
   limit: number;
   offset: number;
+}
+
+export interface MonitoringTotals {
+  runs_count: number;
+  completed_count: number;
+  failed_count: number;
+  awaiting_count: number;
+  success_rate: number;
+  avg_duration_ms: number;
+  llm_calls: number;
+  tool_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
+}
+
+export interface MonitoringQuality {
+  rated_count: number;
+  positive_count: number;
+  negative_count: number;
+  satisfaction_rate: number;
+  truncated_count: number;
+  truncated_rate: number;
+  tool_errors: number;
+  tool_error_rate: number;
+  approvals_approved: number;
+  approvals_rejected: number;
+  pending_approvals: number;
+}
+
+export interface DailyMetric {
+  date: string;
+  runs: number;
+  completed: number;
+  failed: number;
+  awaiting: number;
+  tokens: number;
+  cost_usd: number;
+  avg_duration_ms: number;
+}
+
+export interface AgentMetric {
+  agent_id: string;
+  agent_name: string;
+  runs: number;
+  completed: number;
+  failed: number;
+  success_rate: number;
+  avg_duration_ms: number;
+  total_tokens: number;
+  cost_usd: number;
+  tool_calls: number;
+  rated_count: number;
+  positive_count: number;
+  negative_count: number;
+  satisfaction_rate: number;
+}
+
+export interface ProviderMetric {
+  provider: string;
+  model: string;
+  runs: number;
+  completed: number;
+  failed: number;
+  success_rate: number;
+  total_tokens: number;
+  cost_usd: number;
+  avg_duration_ms: number;
+}
+
+export interface ToolUsageMetric {
+  tool: string;
+  calls: number;
+  errors: number;
+  avg_duration_ms: number;
+}
+
+export interface RecentFeedback {
+  run_id: number;
+  agent_name: string;
+  task: string;
+  rating: 1 | -1;
+  note: string;
+  updated_at: string;
+}
+
+export interface RecentFailure {
+  run_id: number;
+  agent_name: string;
+  task: string;
+  error: string;
+  created_at: string;
+}
+
+export interface MetricsSnapshot {
+  id: number;
+  captured_at: string;
+  window_hours: number;
+  source: string;
+  runs_count: number;
+  completed_count: number;
+  failed_count: number;
+  awaiting_count: number;
+  success_rate: number;
+  avg_duration_ms: number;
+  total_tokens: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  llm_calls: number;
+  tool_calls: number;
+  tool_errors: number;
+  truncated_count: number;
+  rated_count: number;
+  positive_count: number;
+  negative_count: number;
+  satisfaction_rate: number;
+}
+
+export interface MonitoringOverview {
+  generated_at: string;
+  range_days: number;
+  totals: MonitoringTotals;
+  quality: MonitoringQuality;
+  daily: DailyMetric[];
+  agents: AgentMetric[];
+  providers: ProviderMetric[];
+  tools: ToolUsageMetric[];
+  recent_feedback: RecentFeedback[];
+  recent_failures: RecentFailure[];
+  snapshots: MetricsSnapshot[];
+}
+
+export interface LangfuseSettings {
+  enabled: boolean;
+  configured: boolean;
+  host: string;
+  public_key: string;
+  has_secret_key: boolean;
+  secret_key_masked: string;
+  saved_in_app: boolean;
+  source: "app" | "env" | "none";
+  exported_count: number;
+  failed_count: number;
+  pending_export_count: number;
+  last_export_at: string | null;
+}
+
+export interface LangfuseSettingsPayload {
+  enabled: boolean;
+  host: string;
+  public_key: string;
+  secret_key?: string;
+}
+
+export interface LangfuseTestResult {
+  ok: boolean;
+  message: string;
+  latency_ms: number;
+}
+
+export interface LangfuseExportResult {
+  attempted: number;
+  exported: number;
+  failed: number;
+  errors: string[];
+  message: string;
 }
 
 export interface Stats {

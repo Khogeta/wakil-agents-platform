@@ -21,6 +21,7 @@ import { AgentsPage } from "./pages/AgentsPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
+import { MonitoringPage } from "./pages/MonitoringPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
@@ -37,6 +38,7 @@ const ROUTE_NAMES: RouteName[] = [
   "chat",
   "agents",
   "history",
+  "monitoring",
   "tools",
   "skills",
   "documents",
@@ -358,6 +360,13 @@ function App() {
             onCloseRun={() => navigate("history")}
             onRefreshCore={refreshCore}
             onGoChat={() => navigate("chat")}
+          />
+        )}
+        {route.name === "monitoring" && (
+          <MonitoringPage
+            providers={providers}
+            onOpenRun={openRun}
+            notify={notify}
           />
         )}
         {route.name === "skills" && (

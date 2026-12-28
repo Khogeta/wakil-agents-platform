@@ -54,6 +54,13 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
             parsed_pending = None
         if isinstance(parsed_pending, dict):
             pending_approval = PendingApprovalOut(**parsed_pending)
+    feedback: dict[str, Any] | None = None
+    if "feedback_rating" in row.keys() and row["feedback_rating"] in (1, -1):
+        feedback = {
+            "rating": int(row["feedback_rating"]),
+            "note": row["feedback_note"] or "",
+            "updated_at": row["feedback_at"] or "",
+        }
     return RunOut(
         id=row["id"],
         agent_id=row["agent_id"],
@@ -73,6 +80,7 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         model=row["model"],
         output_truncated=output_truncated,
         pending_approval=pending_approval,
+        feedback=feedback,
         created_at=row["created_at"],
     )
 
@@ -181,7 +189,8 @@ def delete_agent(agent_id: str) -> bool:
 _RUN_SELECT = """
 SELECT id, agent_id, agent_name, task, status, final_output, error, steps,
        llm_calls, tool_calls, input_tokens, output_tokens, cost_usd, duration_ms,
-       provider, model, internal_state, pending_approval, created_at
+       provider, model, internal_state, pending_approval,
+       feedback_rating, feedback_note, feedback_at, created_at
 FROM runs
 """
 
@@ -347,6 +356,42 @@ def get_run(run_id: int) -> RunOut | None:
     with get_db() as conn:
         row = conn.execute(_RUN_SELECT + " WHERE id = ?", (run_id,)).fetchone()
     return _run_from_row(row) if row else None
+
+
+def list_runs_since(since_iso: str | None = None) -> list[RunOut]:
+    """يعيد التنفيذات منذ وقت محدد (ISO UTC) أو كلها، مرتّبة من الأقدم للأحدث."""
+    with get_db() as conn:
+        if since_iso:
+            rows = conn.execute(
+                _RUN_SELECT + " WHERE created_at >= ? ORDER BY id ASC", (since_iso,)
+            ).fetchall()
+        else:
+            rows = conn.execute(_RUN_SELECT + " ORDER BY id ASC").fetchall()
+    return [_run_from_row(row) for row in rows]
+
+
+def set_run_feedback(run_id: int, rating: int, note: str) -> RunOut | None:
+    """يحفظ تقييم المستخدم لجودة الإجابة أو يستبدله إن وُجد."""
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE runs SET feedback_rating = ?, feedback_note = ?, feedback_at = ? WHERE id = ?",
+            (int(rating), note[:500], now_iso(), run_id),
+        )
+        if cursor.rowcount == 0:
+            return None
+    return get_run(run_id)
+
+
+def clear_run_feedback(run_id: int) -> RunOut | None:
+    """يمسح تقييم المستخدم عن تنفيذ قائم."""
+    with get_db() as conn:
+        cursor = conn.execute(
+            "UPDATE runs SET feedback_rating = NULL, feedback_note = '', feedback_at = NULL WHERE id = ?",
+            (run_id,),
+        )
+        if cursor.rowcount == 0:
+            return None
+    return get_run(run_id)
 
 
 def get_recent_memory_runs(agent_id: str, window: int) -> list[RunOut]:

@@ -29,6 +29,7 @@ import {
   stepTypeLabel,
 } from "../lib/format";
 import { ApprovalCard } from "./ApprovalCard";
+import { RunFeedback } from "./RunFeedback";
 
 export function StatusPill({ status, small = false }: { status: string; small?: boolean }) {
   const completed = status === "completed";
@@ -182,6 +183,7 @@ interface RunInspectorProps {
   ) => void | Promise<void>;
   approvalBusy?: boolean;
   approvalError?: string;
+  onRunUpdated?: (run: Run) => void;
 }
 
 export function RunInspector({
@@ -195,6 +197,7 @@ export function RunInspector({
   onDecideApproval,
   approvalBusy = false,
   approvalError = "",
+  onRunUpdated,
 }: RunInspectorProps) {
   const totalTokens = run ? run.input_tokens + run.output_tokens : 0;
   const inputShare = totalTokens ? Math.round((run!.input_tokens / totalTokens) * 100) : 0;
@@ -388,6 +391,8 @@ export function RunInspector({
                 )}
               </section>
             )}
+
+            <RunFeedback run={run} showNote onChange={onRunUpdated} />
 
             <section className="trace-section">
               <div className="card-head-row">
