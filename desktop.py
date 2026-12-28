@@ -173,12 +173,24 @@ def run_smoke_test(base_url: str) -> None:
     integrations = json.loads(integrations_body)
     if status != 200 or "application/json" not in content_type or not isinstance(integrations, list):
         raise RuntimeError("فشل استدعاء /api/integrations من الخادم الداخلي.")
+    status, storage_body, content_type = _http_get(f"{base_url}/api/storage")
+    storage = json.loads(storage_body)
+    if (
+        status != 200
+        or "application/json" not in content_type
+        or not isinstance(storage.get("files_dir"), str)
+        or not storage["files_dir"]
+        or not isinstance(storage.get("backups_dir"), str)
+        or not storage["backups_dir"]
+    ):
+        raise RuntimeError("فشل استدعاء /api/storage من الخادم الداخلي.")
     logger.info(
-        "Smoke test passed: %s (%d assets, %d agents, %d integrations)",
+        "Smoke test passed: %s (%d assets, %d agents, %d integrations, files=%s)",
         base_url,
         len(assets),
         len(agents),
         len(integrations),
+        storage["files_dir"],
     )
 
 

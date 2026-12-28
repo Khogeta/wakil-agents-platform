@@ -17,6 +17,7 @@ import type {
   RunList,
   SkillCatalog,
   Stats,
+  StorageInfo,
   ToolInfo,
 } from "../types";
 
@@ -65,6 +66,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   health: () => request<Health>("/health"),
+  storage: () => request<StorageInfo>("/storage"),
   agents: () => request<Agent[]>("/agents"),
   createAgent: (payload: AgentPayload) =>
     request<Agent>("/agents", { method: "POST", body: JSON.stringify(payload) }),

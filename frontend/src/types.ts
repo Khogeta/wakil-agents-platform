@@ -300,6 +300,7 @@ export interface PendingApproval {
   integration_id: string;
   integration_name: string;
   integration_kind: string;
+  files_dir?: string | null;
   arguments: Record<string, unknown>;
   reason: string;
   requested_at: string;
@@ -355,4 +356,10 @@ export interface Health {
   version: string;
   database: string;
   demo_ready: boolean;
+}
+
+export interface StorageInfo {
+  files_dir: string;
+  backups_dir: string;
+  is_desktop: boolean;
 }

@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, status
 
+from ..config import IS_FROZEN, get_settings
 from ..integrations import build_tool_catalog
 from ..provider_store import (
     delete_provider_override,
@@ -27,6 +28,7 @@ from ..schemas import (
     ProviderSettingsIn,
     ProviderTestOut,
     StatsOut,
+    StorageOut,
     ToolOut,
 )
 
@@ -38,6 +40,20 @@ _MAX_CUSTOM_MODELS = 64
 @router.get("/health", response_model=HealthOut, summary="فحص جاهزية الخدمة")
 def api_health() -> HealthOut:
     return HealthOut(status="ok", app="وكيل", version="0.1.0", database="sqlite", demo_ready=True)
+
+
+@router.get(
+    "/storage",
+    response_model=StorageOut,
+    summary="مجلد ملفات المعرفة الفعّال ومسار النسخ الاحتياطية",
+)
+def api_storage() -> StorageOut:
+    files_dir = get_settings().data_files_dir.resolve()
+    return StorageOut(
+        files_dir=str(files_dir),
+        backups_dir=str((files_dir.parent / "file_backups").resolve()),
+        is_desktop=IS_FROZEN,
+    )
 
 
 @router.get("/providers", response_model=list[ProviderOut], summary="مزوّدو النماذج اللغوية")

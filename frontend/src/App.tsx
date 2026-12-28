@@ -10,6 +10,7 @@ import type {
   Run,
   SkillCatalog,
   Stats,
+  StorageInfo,
   ToolInfo,
 } from "./types";
 import { api, ApiError } from "./lib/api";
@@ -71,6 +72,7 @@ function App() {
   const [skillCatalog, setSkillCatalog] = useState<SkillCatalog>(EMPTY_SKILL_CATALOG);
   const [documents, setDocuments] = useState<DocumentInfo[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [storage, setStorage] = useState<StorageInfo | null>(null);
   const [recentRuns, setRecentRuns] = useState<Run[]>([]);
 
   const [selectedAgentId, setSelectedAgentId] = useState<string>(() => {
@@ -121,6 +123,7 @@ function App() {
         skillsData,
         documentsData,
         statsData,
+        storageData,
         runsData,
       ] = await Promise.all([
         api.agents(),
@@ -130,6 +133,7 @@ function App() {
         api.skills(),
         api.documents(),
         api.stats(),
+        api.storage(),
         api.runs({ limit: 8 }),
       ]);
       setAgents(agentsData);
@@ -139,6 +143,7 @@ function App() {
       setSkillCatalog(skillsData);
       setDocuments(documentsData);
       setStats(statsData);
+      setStorage(storageData);
       setRecentRuns(runsData.items);
     } catch (error) {
       setBootError(
@@ -376,6 +381,7 @@ function App() {
         {route.name === "tools" && (
           <ToolsPage
             tools={tools}
+            storage={storage}
             skillCount={skillCatalog.items.length}
             onManageIntegrations={() => navigate("integrations")}
           />

@@ -43,6 +43,19 @@ def test_health_endpoint(client):
     }
 
 
+def test_storage_endpoint_reports_active_files_directory(client):
+    response = client.get("/api/storage")
+    assert response.status_code == 200
+    from backend.app.config import get_settings
+
+    expected = get_settings().data_files_dir.resolve()
+    assert response.json() == {
+        "files_dir": str(expected),
+        "backups_dir": str((expected.parent / "file_backups").resolve()),
+        "is_desktop": False,
+    }
+
+
 def test_providers_catalog_exposes_demo_and_cloud_options(client):
     response = client.get("/api/providers")
     assert response.status_code == 200

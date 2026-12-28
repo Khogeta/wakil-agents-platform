@@ -342,6 +342,7 @@ def test_file_create_pauses_for_approval_and_writes_after_approve(files_client, 
     assert pending["integration_id"] == "builtin"
     assert pending["integration_name"] == "ملفات المعرفة"
     assert pending["integration_kind"] == "builtin"
+    assert pending["files_dir"] == str(files_root.resolve())
     assert pending["arguments"] == {"path": "reports/plan.md", "content": "# خطة\n- بند"}
     assert "reports/plan.md" in pending["reason"]
     assert "لن يُكتب" in pending["reason"]
@@ -458,6 +459,7 @@ def test_file_edit_pauses_then_approves_with_backup(files_client, monkeypatch):
     assert pending["tool_name"] == "file_edit"
     assert pending["tool_title"] == "تعديل ملف"
     assert pending["integration_kind"] == "builtin"
+    assert pending["files_dir"] == str(files_root.resolve())
     assert "company_overview.md" in pending["reason"]
     assert "حساس" in pending["reason"]
     assert "نسخة احتياطية" in pending["reason"]

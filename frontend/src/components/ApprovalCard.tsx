@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Clock,
+  FolderOpen,
   Loader2,
   ShieldAlert,
   ShieldCheck,
@@ -70,7 +71,17 @@ export function ApprovalCard({
 
       {isFileAction ? (
         <div className="approval-file-preview">
-          <span className="approval-label">الملف المستهدف داخل مجلد المعرفة</span>
+          {approval.files_dir && (
+            <>
+              <span className="approval-label with-icon">
+                <FolderOpen size={13} /> المجلد الفعّال لملفات المعرفة على هذا الجهاز
+              </span>
+              <code className="approval-file-dir" dir="ltr">
+                {approval.files_dir}
+              </code>
+            </>
+          )}
+          <span className="approval-label">الملف المستهدف داخل هذا المجلد</span>
           <code className="approval-file-path" dir="ltr">
             {filePath || "(غير محدد)"}
           </code>

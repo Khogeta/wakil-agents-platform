@@ -7,6 +7,7 @@ import {
   FilePlus,
   FileSearch,
   FileText,
+  FolderOpen,
   Globe,
   Lock,
   MessageSquareQuote,
@@ -17,7 +18,7 @@ import {
   SquarePen,
   Wrench,
 } from "lucide-react";
-import type { ToolInfo } from "../types";
+import type { StorageInfo, ToolInfo } from "../types";
 import { formatNumber, integrationKindLabel, prettyJson } from "../lib/format";
 import {
   groupToolCollections,
@@ -29,6 +30,7 @@ import {
 
 interface ToolsPageProps {
   tools: ToolInfo[];
+  storage: StorageInfo | null;
   skillCount: number;
   onManageIntegrations?: () => void;
 }
@@ -68,7 +70,7 @@ const SECURITY_POINTS = [
   },
 ];
 
-export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPageProps) {
+export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const collections = groupToolCollections(tools);
@@ -271,6 +273,44 @@ export function ToolsPage({ tools, skillCount, onManageIntegrations }: ToolsPage
             </span>
           </div>
         </header>
+
+        {storage && (
+          <section className="storage-banner" aria-label="مجلد ملفات المعرفة الفعّال">
+            <span className="storage-banner-icon">
+              <FolderOpen size={22} />
+            </span>
+            <div className="storage-banner-body">
+              <div className="storage-banner-head">
+                <div>
+                  <span className="storage-banner-kicker">أدوات الملفات تعمل على هذا المجلد</span>
+                  <h2>مجلد ملفات المعرفة الفعّال</h2>
+                </div>
+                <span className={`storage-mode-badge ${storage.is_desktop ? "is-desktop" : ""}`}>
+                  {storage.is_desktop ? "نسخة سطح المكتب" : "خادم محلي"}
+                </span>
+              </div>
+              <code className="storage-banner-path" dir="ltr">
+                {storage.files_dir}
+              </code>
+              <p>
+                {storage.is_desktop ? (
+                  <>
+                    هذا هو المسار الفعلي الذي تقرأ منه أدوات المعرفة وتكتب فيه داخل نسخة سطح
+                    المكتب. يقع عادةً داخل بيانات المستخدم، وهو منفصل عن مجلد المشروع{" "}
+                    <code dir="ltr">backend/data/files</code>؛ لذلك لا تظهر تعديلات الوكيل في
+                    نسخة المشروع تلقائياً.
+                  </>
+                ) : (
+                  "هذا هو المسار الفعلي الذي تقرأ منه أدوات المعرفة وتكتب فيه عند تشغيل الخادم المحلي. أما نسخة سطح المكتب فتستخدم مجلداً منفصلاً داخل بيانات المستخدم."
+                )}
+              </p>
+              <p className="storage-banner-backups">
+                النسخ الاحتياطية لتعديلات الملفات:{" "}
+                <code dir="ltr">{storage.backups_dir}</code>
+              </p>
+            </div>
+          </section>
+        )}
 
         <div className="tools-grid">
           {collections.map((entry) =>

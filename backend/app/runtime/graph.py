@@ -19,6 +19,7 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from ..config import get_settings
 from ..integrations import execute_external_tool, external_tool_specs
 from ..schemas import AgentOut, PendingApprovalOut, RunOut
 from ..skills import resolve_agent_skills
@@ -233,6 +234,11 @@ def _pending_approval_model(pending: dict[str, Any]) -> PendingApprovalOut:
         integration_id=str(pending.get("integration_id") or ""),
         integration_name=str(pending.get("integration_name") or ""),
         integration_kind=str(pending.get("integration_kind") or ""),
+        files_dir=(
+            str(pending.get("files_dir"))
+            if isinstance(pending.get("files_dir"), str) and pending.get("files_dir")
+            else None
+        ),
         arguments=pending.get("arguments") if isinstance(pending.get("arguments"), dict) else {},
         reason=str(pending.get("reason") or ""),
         requested_at=str(pending.get("requested_at") or ""),
@@ -550,6 +556,7 @@ async def execute_agent(
                             "integration_id": "builtin",
                             "integration_name": group,
                             "integration_kind": "builtin",
+                            "files_dir": str(get_settings().data_files_dir.resolve()),
                             "arguments": arguments,
                             "reason": tool.approval_reason(arguments),
                             "requested_at": _now_iso(),

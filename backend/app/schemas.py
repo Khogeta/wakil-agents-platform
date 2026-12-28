@@ -145,6 +145,8 @@ class PendingApprovalOut(BaseModel):
     integration_id: str
     integration_name: str
     integration_kind: str
+    # المجلد الفعلي الذي ستعمل عليه أدوات الملفات المحلية (لا يظهر للأدوات الخارجية).
+    files_dir: str | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
     reason: str
     requested_at: str
@@ -443,3 +445,11 @@ class HealthOut(BaseModel):
     version: str
     database: str
     demo_ready: bool
+
+
+class StorageOut(BaseModel):
+    """المسارات الفعلية التي تستخدمها أدوات الملفات المحلية على هذا الجهاز."""
+
+    files_dir: str
+    backups_dir: str
+    is_desktop: bool
