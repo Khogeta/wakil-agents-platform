@@ -7,13 +7,22 @@ from .base import BaseTool, ToolInputError
 from .calculator import CalculatorTool
 from .database_lookup import DatabaseLookupTool
 from .document_search import DocumentSearchTool
+from .file_create import FileCreateTool
+from .file_edit import FileEditTool
 from .file_reader import FileReaderTool
 
 
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, BaseTool] = {}
-        for tool in (CalculatorTool(), DatabaseLookupTool(), FileReaderTool(), DocumentSearchTool()):
+        for tool in (
+            CalculatorTool(),
+            DatabaseLookupTool(),
+            FileReaderTool(),
+            FileCreateTool(),
+            FileEditTool(),
+            DocumentSearchTool(),
+        ):
             self.register(tool)
 
     def register(self, tool: BaseTool) -> None:
@@ -52,6 +61,7 @@ class ToolRegistry:
                 "example_ar": tool.example_ar,
                 "parameters": tool.parameters(),
                 "enabled": True,
+                "requires_approval": tool.requires_approval,
             }
             for tool in self._tools.values()
         ]

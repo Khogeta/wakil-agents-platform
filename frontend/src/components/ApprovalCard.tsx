@@ -31,13 +31,24 @@ export function ApprovalCard({
   onReject,
 }: ApprovalCardProps) {
   const [note, setNote] = useState("");
+  const isBuiltin = approval.integration_kind === "builtin";
   const isMcp = approval.integration_kind === "mcp";
   const kindLabel = integrationKindLabel(approval.integration_kind);
+  const kindClass = isBuiltin ? "is-builtin" : isMcp ? "is-mcp" : "is-rest";
+  const args = approval.arguments ?? {};
+  const isFileCreate = isBuiltin && approval.tool_name === "file_create";
+  const isFileEdit = isBuiltin && approval.tool_name === "file_edit";
+  const isFileAction = isFileCreate || isFileEdit;
+  const filePath = typeof args.path === "string" ? args.path : "";
+  const fileContent = typeof args.content === "string" ? args.content : "";
+  const oldText = typeof args.old_text === "string" ? args.old_text : "";
+  const newText = typeof args.new_text === "string" ? args.new_text : "";
+  const replaceAll = Boolean(args.replace_all);
 
   return (
-    <section className="approval-card" aria-label="طلب موافقة بشرية على أداة خارجية">
+    <section className="approval-card" aria-label="طلب موافقة بشرية على تنفيذ أداة">
       <div className="approval-head">
-        <span className={`approval-icon ${isMcp ? "is-mcp" : "is-rest"}`}>
+        <span className={`approval-icon ${kindClass}`}>
           <ShieldAlert size={20} />
         </span>
         <div className="approval-title">
@@ -46,21 +57,59 @@ export function ApprovalCard({
           </span>
           <h3>{approval.tool_title || approval.tool_name}</h3>
           <p>
-            تكامل «{approval.integration_name}» عبر {kindLabel}
+            {isBuiltin
+              ? `أداة داخلية ضمن «${approval.integration_name}»`
+              : `تكامل «${approval.integration_name}» عبر ${kindLabel}`}
             <code dir="ltr">{approval.tool_name}</code>
           </p>
         </div>
-        <span className={`approval-kind ${isMcp ? "is-mcp" : "is-rest"}`}>{kindLabel}</span>
+        <span className={`approval-kind ${kindClass}`}>{kindLabel}</span>
       </div>
 
       <p className="approval-reason">{approval.reason}</p>
 
-      <div className="approval-arguments">
-        <span className="approval-label">
-          الوسائط التي سيُرسلها الوكيل إلى الأداة الخارجية
-        </span>
-        <pre dir="ltr">{prettyJson(approval.arguments ?? {})}</pre>
-      </div>
+      {isFileAction ? (
+        <div className="approval-file-preview">
+          <span className="approval-label">الملف المستهدف داخل مجلد المعرفة</span>
+          <code className="approval-file-path" dir="ltr">
+            {filePath || "(غير محدد)"}
+          </code>
+          {isFileCreate ? (
+            <>
+              <span className="approval-label">
+                محتوى الملف الجديد ({fileContent.length} حرفاً)
+              </span>
+              <pre className="approval-file-content" dir="auto">
+                {fileContent || "(ملف فارغ)"}
+              </pre>
+            </>
+          ) : (
+            <>
+              <span className="approval-label">
+                {replaceAll
+                  ? "المقطع الذي سيُستبدل في جميع التكرارات"
+                  : "المقطع الأصلي الذي سيُستبدل"}
+              </span>
+              <pre className="approval-file-content is-old" dir="auto">
+                {oldText || "(غير محدد)"}
+              </pre>
+              <span className="approval-label">النص الجديد بعد التعديل</span>
+              <pre className="approval-file-content is-new" dir="auto">
+                {newText || "(فارغ — حذف المقطع الأصلي)"}
+              </pre>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="approval-arguments">
+          <span className="approval-label">
+            {isBuiltin
+              ? "تفاصيل العملية التي ستنفّذها الأداة"
+              : "الوسائط التي سيُرسلها الوكيل إلى الأداة الخارجية"}
+          </span>
+          <pre dir="ltr">{prettyJson(args)}</pre>
+        </div>
+      )}
 
       {!readOnly && (
         <>
@@ -73,7 +122,11 @@ export function ApprovalCard({
               className="text-input"
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="مثال: المبلغ غير صحيح، أو نفّذ العملية كما هي"
+              placeholder={
+                isBuiltin
+                  ? "مثال: عدّل الصياغة فقط، أو نفّذ العملية كما هي"
+                  : "مثال: المبلغ غير صحيح، أو نفّذ العملية كما هي"
+              }
               maxLength={500}
               disabled={busy}
             />
@@ -86,7 +139,7 @@ export function ApprovalCard({
               disabled={busy || !onApprove}
             >
               {busy ? <Loader2 size={15} className="spin" /> : <Check size={15} />}
-              الموافقة وتنفيذ الأداة
+              {isBuiltin ? "الموافقة وتنفيذ العملية" : "الموافقة وتنفيذ الأداة"}
             </button>
             <button
               type="button"
@@ -103,8 +156,9 @@ export function ApprovalCard({
           </div>
           <p className="approval-hint">
             <ShieldCheck size={13} />
-            لن تُرسل أي بيانات إلى الخدمة الخارجية قبل موافقتك. عند الرفض يُبلَّغ النموذج بالسبب
-            ويكمل إجابته دون تنفيذ العملية.
+            {isBuiltin
+              ? "لن يُنفَّذ أي تغيير على الملفات قبل موافقتك. عند الرفض يُبلَّغ النموذج بالسبب ويكمل إجابته دون تعديل أي ملف. وعند تعديل ملف تُحفظ نسخة احتياطية من محتواه السابق."
+              : "لن تُرسل أي بيانات إلى الخدمة الخارجية قبل موافقتك. عند الرفض يُبلَّغ النموذج بالسبب ويكمل إجابته دون تنفيذ العملية."}
           </p>
         </>
       )}

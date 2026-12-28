@@ -169,7 +169,7 @@ class RunOut(BaseModel):
     model: str = "demo-agent"
     # مشتق من خطوات التنفيذ: هل وصل الرد النهائي إلى سقف رموز الإخراج؟
     output_truncated: bool = False
-    # يكون ممتلئاً عندما تتوقف المهمة بانتظار موافقة المستخدم على أداة خارجية حساسة.
+    # يكون ممتلئاً عندما تتوقف المهمة بانتظار موافقة المستخدم على أداة خارجية حساسة أو أداة كتابة ملفات محلية.
     pending_approval: PendingApprovalOut | None = None
     created_at: str
 

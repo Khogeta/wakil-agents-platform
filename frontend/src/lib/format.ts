@@ -103,6 +103,7 @@ export function stepTypeLabel(step: TraceStep): string {
 export function integrationKindLabel(kind: string): string {
   if (kind === "mcp") return "MCP";
   if (kind === "rest") return "REST";
+  if (kind === "builtin") return "أداة داخلية";
   return kind;
 }
 

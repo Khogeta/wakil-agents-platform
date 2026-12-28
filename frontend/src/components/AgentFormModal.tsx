@@ -3,6 +3,7 @@ import {
   Calculator,
   ChevronDown,
   Database,
+  FilePlus,
   FileSearch,
   FileText,
   Globe,
@@ -14,6 +15,7 @@ import {
   Puzzle,
   ShieldCheck,
   Sparkles,
+  SquarePen,
   Wrench,
   X,
 } from "lucide-react";
@@ -157,6 +159,8 @@ const TOOL_ICONS: Record<string, typeof Calculator> = {
   calculator: Calculator,
   database_lookup: Database,
   file_reader: FileText,
+  file_create: FilePlus,
+  file_edit: SquarePen,
   document_search: FileSearch,
 };
 
@@ -360,7 +364,7 @@ export function AgentFormModal({
           <span className="tool-option-meta">
             <ShieldCheck size={13} /> {tool.permission_ar}
           </span>
-          {isExternal && (
+          {isExternal ? (
             <span className={`tool-option-source ${tool.requires_approval ? "is-approval" : ""}`}>
               <Plug size={12} />
               {tool.source === "mcp" ? "MCP" : "REST"}
@@ -369,7 +373,12 @@ export function AgentFormModal({
                 ? " · تتطلب موافقة بشرية قبل كل استدعاء"
                 : " · تنفيذ مباشر"}
             </span>
-          )}
+          ) : tool.requires_approval ? (
+            <span className="tool-option-source is-approval">
+              <ShieldCheck size={12} />
+              أداة كتابة محلية · تتطلب موافقة بشرية قبل كل استدعاء
+            </span>
+          ) : null}
         </span>
         <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
           {checked && <span />}

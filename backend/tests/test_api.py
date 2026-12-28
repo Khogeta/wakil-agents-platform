@@ -79,7 +79,14 @@ def test_tools_endpoint_lists_registered_tools_with_arabic_metadata(client):
     response = client.get("/api/tools")
     assert response.status_code == 200
     tools = {item["name"]: item for item in response.json()}
-    assert set(tools) == {"calculator", "database_lookup", "file_reader", "document_search"}
+    assert set(tools) == {
+        "calculator",
+        "database_lookup",
+        "file_reader",
+        "file_create",
+        "file_edit",
+        "document_search",
+    }
     for tool in tools.values():
         assert tool["title_ar"]
         assert tool["description_ar"]
@@ -89,6 +96,10 @@ def test_tools_endpoint_lists_registered_tools_with_arabic_metadata(client):
         assert "properties" in tool["parameters"]
     assert tools["database_lookup"]["parameters"]["properties"]["limit"]["default"] == 25
     assert tools["calculator"]["parameters"]["required"] == ["expression"]
+    assert tools["file_create"]["requires_approval"] is True
+    assert tools["file_edit"]["requires_approval"] is True
+    assert tools["file_reader"]["requires_approval"] is False
+    assert tools["document_search"]["requires_approval"] is False
 
 
 def test_seeded_workspace_stats(client):

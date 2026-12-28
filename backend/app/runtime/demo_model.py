@@ -16,6 +16,8 @@ TOOL_TITLES = {
     "calculator": "الآلة الحاسبة",
     "database_lookup": "البحث في قاعدة البيانات",
     "file_reader": "قارئ الملفات",
+    "file_create": "إنشاء ملف",
+    "file_edit": "تعديل ملف",
     "document_search": "البحث في المستندات",
 }
 
@@ -37,6 +39,20 @@ _SALES_REPORT_KEYWORDS = ("تقرير المبيعات", "تقرير سنوي", 
 _DOC_SEARCH_KEYWORDS = (
     "مستند", "مرفق", "مرفوع", "بحث دلالي", "استرجاع", "استرجع", "اقتباس", "اقتباسات",
     "وثيقه", "وثائق", "فهرس", "المصادر",
+)
+
+_PATH_PART = r"[A-Za-z0-9_\u0600-\u06FF./\\-]+\.[A-Za-z0-9]{1,10}"
+_FILE_REFERENCE = re.compile(
+    rf"ملف(?:\s+(?:جديد|جديدة|المعرفة))?\s*[:：]?\s*[\"«“']?(?P<path>{_PATH_PART})[\"»”']?"
+)
+_ANY_PATH = re.compile(rf"[\"«“']?(?P<path>{_PATH_PART})[\"»”']?")
+_QUOTED_TEXT = re.compile(r"«([^»]*)»|“([^”]*)”|\"([^\"\n]*)\"")
+_CREATE_CONTENT_KEYWORD = re.compile(
+    r"^\s*(?:[:：،,.\-—]\s*)*(?:الجديد\s+)?(?:الذي\s+)?(?:"
+    r"(?:يحتوي|يحتوى)(?:\s+على)?(?:\s+(?:النص|المحتوى))?"
+    r"|محتواه|محتوى\s+الملف|بالمحتوى|بالنص|نصه|النص\s+التالي"
+    r")\s*(?:التالي|التالية)?\s*[:：]?\s*",
+    re.IGNORECASE | re.DOTALL,
 )
 
 _DB_SALES_KEYWORDS = ("مبيعات", "ايراد", "ايرادات", "ربح", "ربحيه", "وحدات", "هدف", "اهداف", "تحقيق", "نمو", "منتج", "منتجات", "منطقه", "مناطق", "الربع")
@@ -215,10 +231,90 @@ def _sales_queries(folded: str) -> list[str]:
     return queries
 
 
+def _extract_file_reference(text: str) -> tuple[str, int, int] | None:
+    """يستخرج أول مسار ملف بامتداد من النص مع موضعه في النص الأصلي."""
+    match = _FILE_REFERENCE.search(text) or _ANY_PATH.search(text)
+    if not match:
+        return None
+    path = match.group("path").replace("\\", "/")
+    return path, match.start("path"), match.end("path")
+
+
+def _strip_wrapping_quotes(text: str) -> str:
+    value = text.strip()
+    if len(value) >= 2:
+        pairs = {"«": "»", "“": "”", '"': '"'}
+        if pairs.get(value[0]) == value[-1]:
+            return value[1:-1].strip()
+    return value
+
+
+def _file_action_plan(query: str, folded: str) -> list[dict[str, Any]] | None:
+    """يخطّط إنشاء ملف أو تعديله لأوامر عربية صريحة في الوضع التجريبي."""
+    reference = _extract_file_reference(query)
+    if reference is None:
+        return None
+    path, path_start, path_end = reference
+
+    create_verbs = ("انشي", "انشا", "انشاء", "اكتب", "سوي")
+    edit_verbs = ("استبدل", "عدل", "غير", "احذف")
+    if any(verb in folded for verb in create_verbs):
+        remainder = query[path_end:]
+        keyword = _CREATE_CONTENT_KEYWORD.search(remainder)
+        if keyword:
+            content = remainder[keyword.end():]
+        else:
+            content = re.sub(r"^[\s:：،,.\-—]+", "", remainder)
+            if _fold(content).strip(" .؟?!") in {"", "فارغ", "فارغا", "فارغه"}:
+                content = ""
+        content = _strip_wrapping_quotes(content)
+        return [
+            {
+                "name": "file_create",
+                "arguments": {"path": path, "content": content.strip()},
+            }
+        ]
+
+    if any(verb in folded for verb in edit_verbs):
+        quoted: list[str] = []
+        for match in _QUOTED_TEXT.finditer(query):
+            if match.start() < path_end and match.end() > path_start:
+                continue
+            value = next(group for group in match.groups() if group is not None)
+            if value.strip().replace("\\", "/") == path:
+                continue
+            quoted.append(value)
+        deletion = "احذف" in folded
+        if len(quoted) >= 2:
+            old_text, new_text = quoted[0], quoted[1]
+        elif len(quoted) == 1 and deletion:
+            old_text, new_text = quoted[0], ""
+        else:
+            return []
+        if not old_text:
+            return []
+        return [
+            {
+                "name": "file_edit",
+                "arguments": {
+                    "path": path,
+                    "old_text": old_text,
+                    "new_text": new_text,
+                    "replace_all": False,
+                },
+            }
+        ]
+    return None
+
+
 def _plan(query: str) -> list[dict[str, Any]]:
     """يعيد قائمة استدعاءات الأدوات المرشحة مع وسائطها دون النظر إلى الأدوات المفعّلة."""
     folded = _fold(query)
     specs: list[dict[str, Any]] = []
+
+    file_action = _file_action_plan(query, folded)
+    if file_action is not None:
+        return file_action
 
     percent_expr = _word_percent_expression(folded)
     math_expr = percent_expr or _arithmetic_expression(folded)
@@ -332,6 +428,8 @@ def _tool_summary(name: str) -> str:
         "calculator": "إجراء عمليات حسابية دقيقة وآمنة.",
         "database_lookup": "الاستعلام من بيانات المبيعات والعملاء والموظفين قراءةً فقط.",
         "file_reader": "قراءة السياسات والأدلة والتقارير المصرّح بها داخل المنصة.",
+        "file_create": "إنشاء ملف نصي جديد داخل مجلد المعرفة بموافقة بشرية.",
+        "file_edit": "تعديل ملف موجود داخل مجلد المعرفة بموافقة بشرية ونسخة احتياطية.",
         "document_search": "بحث دلالي في المستندات المرفوعة (PDF و CSV) مع مراجع للمصادر.",
     }.get(name, "")
 
@@ -550,6 +648,42 @@ def _compose_file(query: str, data: dict[str, Any]) -> str:
     )
 
 
+def _compose_file_create(data: dict[str, Any]) -> str:
+    path = data.get("file", "")
+    chars = data.get("char_count", 0)
+    sensitive_note = (
+        "\n\n> تنبيه: اسم الملف يشير إلى ملف معرفة حساس محتمل، فراجعه قبل الاعتماد عليه."
+        if data.get("sensitive")
+        else ""
+    )
+    return (
+        "### تم إنشاء الملف\n"
+        f"- **المسار:** `{path}`\n"
+        f"- **عدد الأحرف:** {_fmt(chars)}\n\n"
+        "> أُنشئ الملف داخل مجلد المعرفة بعد موافقة المستخدم، دون استبدال أي ملف موجود."
+        f"{sensitive_note}"
+    )
+
+
+def _compose_file_edit(data: dict[str, Any]) -> str:
+    path = data.get("file", "")
+    replacements = data.get("replacements", 1)
+    chars = data.get("char_count", 0)
+    sensitive_note = (
+        "\n\n> تنبيه: اسم الملف يشير إلى ملف معرفة حساس محتمل؛ حُفظت نسخة احتياطية من نسخته السابقة."
+        if data.get("sensitive")
+        else ""
+    )
+    return (
+        "### تم تعديل الملف\n"
+        f"- **المسار:** `{path}`\n"
+        f"- **عدد الاستبدالات:** {_fmt(replacements)}\n"
+        f"- **عدد الأحرف بعد التعديل:** {_fmt(chars)}\n\n"
+        "> طُبّق التعديل بعد موافقة المستخدم، مع حفظ نسخة احتياطية من المحتوى السابق."
+        f"{sensitive_note}"
+    )
+
+
 def _compose_document_search(data: dict[str, Any]) -> str:
     results = [item for item in (data.get("results") or []) if isinstance(item, dict)]
     if not results:
@@ -608,6 +742,10 @@ def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
             sections.append(_compose_db(data))
         elif name == "file_reader":
             sections.append(_compose_file(query, data))
+        elif name == "file_create":
+            sections.append(_compose_file_create(data))
+        elif name == "file_edit":
+            sections.append(_compose_file_edit(data))
         elif name == "document_search":
             sections.append(_compose_document_search(data))
     if not sections:

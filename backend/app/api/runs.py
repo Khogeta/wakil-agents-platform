@@ -52,7 +52,7 @@ def api_get_run(run_id: int) -> RunOut:
 @router.post(
     "/{run_id}/approval",
     response_model=RunOut,
-    summary="الموافقة على استدعاء أداة خارجية حساسة أو رفضه ثم استئناف التنفيذ",
+    summary="الموافقة على استدعاء أداة حساسة (خارجية أو محلية) أو رفضه ثم استئناف التنفيذ",
 )
 async def api_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
     try:

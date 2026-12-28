@@ -24,6 +24,16 @@ class BaseTool(ABC):
     risk_ar: ClassVar[str]
     example_ar: ClassVar[str]
     args_model: ClassVar[type[BaseModel]]
+    # الأدوات الأصلية الحسّاسة (مثل كتابة الملفات) تتطلب موافقة بشرية قبل كل استدعاء.
+    requires_approval: ClassVar[bool] = False
+    approval_group_ar: ClassVar[str] = "أدوات المنصة"
+
+    def approval_reason(self, arguments: dict[str, Any]) -> str:
+        """شرح عربي يظهر للمستخدم في بطاقة الموافقة قبل تنفيذ الأداة."""
+        return (
+            f"الأداة «{self.title_ar}» تنفّذ عملية محلية قد تغيّر البيانات "
+            "وتتطلب موافقتك قبل التنفيذ."
+        )
 
     def parameters(self) -> dict[str, Any]:
         return self.args_model.model_json_schema()

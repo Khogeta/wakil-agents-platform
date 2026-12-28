@@ -33,6 +33,8 @@ TOOL_TITLES_FALLBACK = {
     "calculator": "الآلة الحاسبة",
     "database_lookup": "البحث في قاعدة البيانات",
     "file_reader": "قارئ الملفات",
+    "file_create": "إنشاء ملف",
+    "file_edit": "تعديل ملف",
     "document_search": "البحث في المستندات",
 }
 
@@ -128,6 +130,16 @@ _TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
     "calculator": ("expression", "result"),
     "database_lookup": ("columns", "rows", "row_count", "truncated"),
     "file_reader": ("file", "title", "content", "truncated"),
+    "file_create": ("file", "action", "char_count", "bytes_written", "sensitive"),
+    "file_edit": (
+        "file",
+        "action",
+        "replacements",
+        "char_count",
+        "changed",
+        "backup_created",
+        "sensitive",
+    ),
     "document_search": ("query", "result_count", "results", "notice"),
 }
 
@@ -164,6 +176,17 @@ def _tool_outcome_detail(tool: BaseTool, data: dict[str, Any]) -> str:
         path = data.get("file", "")
         chars = data.get("returned_chars", 0)
         return f"قُرئ الملف «{path}» ({chars} حرفاً) وأُعيد محتواه إلى النموذج."
+    if tool.name == "file_create":
+        path = data.get("file", "")
+        chars = data.get("char_count", 0)
+        return f"أُنشئ الملف «{path}» داخل مجلد المعرفة ({chars} حرفاً) بعد موافقة المستخدم."
+    if tool.name == "file_edit":
+        path = data.get("file", "")
+        replacements = data.get("replacements", 1)
+        return (
+            f"عُدِّل الملف «{path}» داخل مجلد المعرفة ({replacements} استبدال) "
+            "وحُفظت نسخة احتياطية من نسخته السابقة."
+        )
     if tool.name == "document_search":
         count = data.get("result_count", len(data.get("results") or []))
         if not count:
@@ -178,6 +201,8 @@ def _mark_approval_step(
     decision: str,
     note: str,
     title: str,
+    *,
+    external: bool = True,
 ) -> None:
     """تحديث خطوة الانتظار المعلّقة إلى حالة الموافقة أو الرفض بعد قرار المستخدم."""
     for step in steps:
@@ -189,7 +214,8 @@ def _mark_approval_step(
         approved = decision == "approve"
         step["status"] = "success" if approved else "error"
         action = "وافق المستخدم على تنفيذ" if approved else "رفض المستخدم تنفيذ"
-        step["detail"] = f"{action} الأداة الخارجية «{title}»." + (
+        target = "الأداة الخارجية" if external else "الأداة"
+        step["detail"] = f"{action} {target} «{title}»." + (
             f" ملاحظة المستخدم: {note}" if note else ""
         )
         meta["approval"] = "approved" if approved else "rejected"
@@ -224,8 +250,9 @@ async def execute_agent(
 ) -> AgentExecutionResult:
     """ينفّذ مهمة واحدة عبر مخطط LangGraph ويعيد نتيجة كاملة قابلة للتخزين والعرض.
 
-    عندما يطلب النموذج أداة خارجية تتطلب موافقة بشرية يتوقف التنفيذ ويعيد حالة
-    داخلية قابلة للحفظ، ثم يُستأنف لاحقاً عبر `resume_state` وقرار المستخدم.
+    عندما يطلب النموذج أداة حساسة (خارجية أو محلية مثل إنشاء الملفات وتعديلها)
+    تتطلب موافقة بشرية يتوقف التنفيذ ويعيد حالة داخلية قابلة للحفظ، ثم يُستأنف
+    لاحقاً عبر `resume_state` وقرار المستخدم.
     """
     started_total = time.perf_counter() - max(0, int(elapsed_offset_ms)) / 1000.0
     registry = get_registry()
@@ -484,32 +511,54 @@ async def execute_agent(
                 title = TOOL_TITLES_FALLBACK.get(name, "أداة غير معروفة")
 
             approval_meta: dict[str, Any] = {}
-            if spec is not None and spec.requires_approval:
+            builtin_approval = tool is not None and tool.requires_approval
+            external_approval = spec is not None and spec.requires_approval
+            if builtin_approval or external_approval:
                 decision_entry = decisions.pop(call_id, None)
                 if decision_entry is None:
-                    kind_label = "MCP" if spec.integration_kind == "mcp" else "REST"
-                    pending = {
-                        "tool_call_id": call_id,
-                        "tool_name": name,
-                        "tool_title": spec.title_ar,
-                        "integration_id": spec.integration_id,
-                        "integration_name": spec.integration_name,
-                        "integration_kind": spec.integration_kind,
-                        "arguments": arguments,
-                        "reason": (
-                            f"الأداة «{spec.title_ar}» عملية خارجية عبر {kind_label} "
-                            "وتتطلب موافقتك قبل التنفيذ لأنها قد تُنشئ بيانات أو تعدّلها أو تحذفها."
-                        ),
-                        "requested_at": _now_iso(),
-                    }
+                    if spec is not None:
+                        kind_label = "MCP" if spec.integration_kind == "mcp" else "REST"
+                        approval_detail = (
+                            f"توقّف التنفيذ قبل استدعاء الأداة الخارجية «{spec.title_ar}» "
+                            f"({spec.integration_name}) بانتظار موافقة بشرية."
+                        )
+                        pending = {
+                            "tool_call_id": call_id,
+                            "tool_name": name,
+                            "tool_title": spec.title_ar,
+                            "integration_id": spec.integration_id,
+                            "integration_name": spec.integration_name,
+                            "integration_kind": spec.integration_kind,
+                            "arguments": arguments,
+                            "reason": (
+                                f"الأداة «{spec.title_ar}» عملية خارجية عبر {kind_label} "
+                                "وتتطلب موافقتك قبل التنفيذ لأنها قد تُنشئ بيانات أو تعدّلها أو تحذفها."
+                            ),
+                            "requested_at": _now_iso(),
+                        }
+                    else:
+                        assert tool is not None
+                        group = tool.approval_group_ar
+                        approval_detail = (
+                            f"توقّف التنفيذ قبل تنفيذ الأداة المحلية «{tool.title_ar}» "
+                            f"({group}) بانتظار موافقة بشرية."
+                        )
+                        pending = {
+                            "tool_call_id": call_id,
+                            "tool_name": name,
+                            "tool_title": tool.title_ar,
+                            "integration_id": "builtin",
+                            "integration_name": group,
+                            "integration_kind": "builtin",
+                            "arguments": arguments,
+                            "reason": tool.approval_reason(arguments),
+                            "requested_at": _now_iso(),
+                        }
                     steps.append(
                         _trace(
                             kind="approval",
                             title="بانتظار موافقة المستخدم",
-                            detail=(
-                                f"توقّف التنفيذ قبل استدعاء الأداة الخارجية «{spec.title_ar}» "
-                                f"({spec.integration_name}) بانتظار موافقة بشرية."
-                            ),
+                            detail=approval_detail,
                             status="pending",
                             duration_ms=0,
                             step_index=len(steps),
@@ -517,9 +566,9 @@ async def execute_agent(
                             input_data=arguments,
                             meta={
                                 "tool_call_id": call_id,
-                                "integration_id": spec.integration_id,
-                                "integration_name": spec.integration_name,
-                                "integration_kind": spec.integration_kind,
+                                "integration_id": pending["integration_id"],
+                                "integration_name": pending["integration_name"],
+                                "integration_kind": pending["integration_kind"],
                                 "approval": "pending",
                             },
                         )
@@ -536,12 +585,26 @@ async def execute_agent(
 
                 decision = str(decision_entry.get("decision") or "")
                 note = str(decision_entry.get("note") or "").strip()
-                _mark_approval_step(steps, call_id, decision, note, spec.title_ar)
+                _mark_approval_step(
+                    steps,
+                    call_id,
+                    decision,
+                    note,
+                    title,
+                    external=spec is not None,
+                )
                 if decision != "approve":
-                    error = (
-                        f"رفض المستخدم تنفيذ الأداة الخارجية «{spec.title_ar}»."
-                        + (f" ملاحظة المستخدم: {note}" if note else "")
-                    )
+                    if spec is not None:
+                        error = f"رفض المستخدم تنفيذ الأداة الخارجية «{title}»."
+                        reject_meta: dict[str, Any] = {
+                            "integration_id": spec.integration_id,
+                            "integration_name": spec.integration_name,
+                            "integration_kind": spec.integration_kind,
+                        }
+                    else:
+                        error = f"رفض المستخدم تنفيذ الأداة «{title}»."
+                        reject_meta = {}
+                    error += f" ملاحظة المستخدم: {note}" if note else ""
                     elapsed = int((time.perf_counter() - started) * 1000)
                     content = json.dumps(
                         {"ok": False, "error": error}, ensure_ascii=False, default=str
@@ -569,9 +632,7 @@ async def execute_agent(
                             meta={
                                 "outcome": "error",
                                 "approval": "rejected",
-                                "integration_id": spec.integration_id,
-                                "integration_name": spec.integration_name,
-                                "integration_kind": spec.integration_kind,
+                                **reject_meta,
                                 **({"note": note} if note else {}),
                             },
                         )

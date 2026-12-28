@@ -68,7 +68,7 @@ async def execute_and_record(agent_id: str, task: str) -> RunOut:
 
 
 async def decide_run_approval(run_id: int, payload: RunApprovalIn) -> RunOut:
-    """يوافق على أداة خارجية حساسة أو يرفضها ثم يستأنف نفس التنفيذ ويحدّث سجله."""
+    """يوافق على أداة حساسة (خارجية أو محلية) أو يرفضها ثم يستأنف نفس التنفيذ ويحدّث سجله."""
     loaded = get_run_state(run_id)
     if loaded is None:
         raise RunNotFoundError()

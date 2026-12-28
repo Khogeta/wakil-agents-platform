@@ -21,12 +21,21 @@ def run(coro):
 
 def test_registry_contains_builtin_tools():
     registry = get_registry()
-    assert registry.names() == ["calculator", "database_lookup", "file_reader", "document_search"]
+    assert registry.names() == [
+        "calculator",
+        "database_lookup",
+        "file_reader",
+        "file_create",
+        "file_edit",
+        "document_search",
+    ]
     catalog = registry.catalog()
     assert [item["name"] for item in catalog] == [
         "calculator",
         "database_lookup",
         "file_reader",
+        "file_create",
+        "file_edit",
         "document_search",
     ]
     for item in catalog:
@@ -100,6 +109,44 @@ def test_tool_results_are_compacted_before_model_context():
     assert _compact_tool_data("calculator", calculator) == {
         "expression": "2400 * 15%",
         "result": 360,
+    }
+
+    file_create = {
+        "file": "notes.md",
+        "action": "created",
+        "char_count": 12,
+        "bytes_written": 12,
+        "sensitive": False,
+        "source_ar": "ملف المعرفة: notes.md",
+        "note_ar": "ملاحظة",
+    }
+    assert _compact_tool_data("file_create", file_create) == {
+        "file": "notes.md",
+        "action": "created",
+        "char_count": 12,
+        "bytes_written": 12,
+        "sensitive": False,
+    }
+
+    file_edit = {
+        "file": "notes.md",
+        "action": "edited",
+        "replacements": 1,
+        "char_count": 12,
+        "changed": True,
+        "backup_created": True,
+        "sensitive": False,
+        "source_ar": "ملف المعرفة: notes.md",
+        "note_ar": "ملاحظة",
+    }
+    assert _compact_tool_data("file_edit", file_edit) == {
+        "file": "notes.md",
+        "action": "edited",
+        "replacements": 1,
+        "char_count": 12,
+        "changed": True,
+        "backup_created": True,
+        "sensitive": False,
     }
 
     document_search = {
