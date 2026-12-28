@@ -133,6 +133,72 @@ CREATE TABLE IF NOT EXISTS langfuse_exports (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS workflows (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    supervisor_id TEXT NOT NULL,
+    member_ids TEXT NOT NULL DEFAULT '[]',
+    max_subtasks INTEGER NOT NULL DEFAULT 4,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workflow_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workflow_id TEXT NOT NULL,
+    workflow_name TEXT NOT NULL,
+    supervisor_id TEXT NOT NULL,
+    supervisor_name TEXT NOT NULL,
+    task TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    stage TEXT NOT NULL DEFAULT 'planning',
+    final_output TEXT NOT NULL DEFAULT '',
+    error TEXT,
+    state TEXT NOT NULL DEFAULT '{}',
+    pending_run_id INTEGER,
+    pending_step_index INTEGER,
+    llm_calls INTEGER NOT NULL DEFAULT 0,
+    tool_calls INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS evaluation_sets (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    target_type TEXT NOT NULL DEFAULT 'workflow',
+    target_id TEXT NOT NULL,
+    cases TEXT NOT NULL DEFAULT '[]',
+    baseline_run_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS evaluation_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    set_id TEXT NOT NULL,
+    set_name TEXT NOT NULL,
+    target_type TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    target_name TEXT NOT NULL,
+    cases_snapshot TEXT NOT NULL DEFAULT '[]',
+    results TEXT NOT NULL DEFAULT '[]',
+    passed_count INTEGER NOT NULL DEFAULT 0,
+    total_count INTEGER NOT NULL DEFAULT 0,
+    pass_rate REAL NOT NULL DEFAULT 0,
+    avg_score REAL NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS integrations (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -223,6 +289,9 @@ CREATE INDEX IF NOT EXISTS idx_documents_created ON documents(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_chunks_document ON document_chunks(document_id, chunk_index);
 CREATE INDEX IF NOT EXISTS idx_attachments_created ON attachments(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_metrics_snapshots_captured ON metrics_snapshots(captured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow ON workflow_runs(workflow_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_workflow_runs_created ON workflow_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_evaluation_runs_set ON evaluation_runs(set_id, id DESC);
 """
 
 # أعمدة OAuth المضافة إلى جدول التكاملات (تُستخدم أيضاً لترقية قواعد البيانات القائمة).
@@ -265,6 +334,14 @@ def init_db() -> None:
             conn.execute("ALTER TABLE runs ADD COLUMN feedback_note TEXT NOT NULL DEFAULT ''")
         if "feedback_at" not in run_columns:
             conn.execute("ALTER TABLE runs ADD COLUMN feedback_at TEXT")
+        # ربط التنفيذ بتدفق متعدد الوكلاء (المرحلة السادسة).
+        if "workflow_run_id" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN workflow_run_id INTEGER")
+        if "workflow_step_index" not in run_columns:
+            conn.execute("ALTER TABLE runs ADD COLUMN workflow_step_index INTEGER")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_run_id, workflow_step_index)"
+        )
         # ترقية قواعد البيانات القائمة لدعم ربط حسابات MCP عبر OAuth.
         integration_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(integrations)").fetchall()

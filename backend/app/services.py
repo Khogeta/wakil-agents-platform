@@ -49,7 +49,14 @@ class RunApprovalError(Exception):
         self.message = message
 
 
-def _record_result(agent: AgentOut, task: str, result: AgentExecutionResult) -> RunOut:
+def _record_result(
+    agent: AgentOut,
+    task: str,
+    result: AgentExecutionResult,
+    *,
+    workflow_run_id: int | None = None,
+    workflow_step_index: int | None = None,
+) -> RunOut:
     return create_run(
         agent=agent,
         task=task,
@@ -65,6 +72,8 @@ def _record_result(agent: AgentOut, task: str, result: AgentExecutionResult) -> 
         duration_ms=result.duration_ms,
         pending_approval=result.pending_approval,
         internal_state=result.internal_state,
+        workflow_run_id=workflow_run_id,
+        workflow_step_index=workflow_step_index,
     )
 
 
@@ -73,6 +82,8 @@ async def execute_and_record(
     task: str,
     *,
     attachment_ids: list[str] | None = None,
+    workflow_run_id: int | None = None,
+    workflow_step_index: int | None = None,
 ) -> RunOut:
     """يشغّل الوكيل عبر LangGraph ثم يحفظ أثر التنفيذ كاملاً، ناجحاً كان أو فاشلاً أو منتظراً للموافقة."""
     agent = get_agent(agent_id)
@@ -89,7 +100,13 @@ async def execute_and_record(
         user_content=user_content,
         images=images,
     )
-    run = _record_result(agent, task, result)
+    run = _record_result(
+        agent,
+        task,
+        result,
+        workflow_run_id=workflow_run_id,
+        workflow_step_index=workflow_step_index,
+    )
     await _maybe_export_to_langfuse(run)
     return run
 

@@ -81,6 +81,10 @@ def _run_from_row(row: sqlite3.Row) -> RunOut:
         output_truncated=output_truncated,
         pending_approval=pending_approval,
         feedback=feedback,
+        workflow_run_id=row["workflow_run_id"] if "workflow_run_id" in row.keys() else None,
+        workflow_step_index=(
+            row["workflow_step_index"] if "workflow_step_index" in row.keys() else None
+        ),
         created_at=row["created_at"],
     )
 
@@ -190,7 +194,8 @@ _RUN_SELECT = """
 SELECT id, agent_id, agent_name, task, status, final_output, error, steps,
        llm_calls, tool_calls, input_tokens, output_tokens, cost_usd, duration_ms,
        provider, model, internal_state, pending_approval,
-       feedback_rating, feedback_note, feedback_at, created_at
+       feedback_rating, feedback_note, feedback_at,
+       workflow_run_id, workflow_step_index, created_at
 FROM runs
 """
 
@@ -217,6 +222,8 @@ def create_run(
     duration_ms: int,
     pending_approval: dict[str, Any] | None = None,
     internal_state: dict[str, Any] | None = None,
+    workflow_run_id: int | None = None,
+    workflow_step_index: int | None = None,
     created_at: str | None = None,
 ) -> RunOut:
     snapshot = agent.model_dump(
@@ -232,8 +239,9 @@ def create_run(
             INSERT INTO runs (
                 agent_id, agent_name, agent_snapshot, task, status, final_output, error,
                 steps, llm_calls, tool_calls, input_tokens, output_tokens, cost_usd,
-                duration_ms, provider, model, internal_state, pending_approval, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                duration_ms, provider, model, internal_state, pending_approval,
+                workflow_run_id, workflow_step_index, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 agent.id,
@@ -254,6 +262,8 @@ def create_run(
                 agent.model,
                 _encode_optional_json(internal_state),
                 _encode_optional_json(pending_approval),
+                workflow_run_id,
+                workflow_step_index,
                 created_at or now_iso(),
             ),
         )

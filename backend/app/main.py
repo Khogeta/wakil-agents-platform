@@ -13,12 +13,23 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
-from .api import agents, attachments, catalog, documents, integrations, monitoring, runs, skills
+from .api import (
+    agents,
+    attachments,
+    catalog,
+    documents,
+    evaluations,
+    integrations,
+    monitoring,
+    runs,
+    skills,
+    workflows,
+)
 from .business_data import ensure_business_db
 from .config import get_settings
 from .db import init_db
 from .monitoring import start_metrics_scheduler, stop_metrics_scheduler
-from .seed import seed_agents, seed_demo_runs
+from .seed import seed_agents, seed_demo_runs, seed_workflows_and_evaluations
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger("wakil.app")
@@ -44,6 +55,7 @@ async def lifespan(_: FastAPI):
     init_db()
     ensure_business_db()
     seed_agents()
+    seed_workflows_and_evaluations()
     await seed_demo_runs()
     metrics_task = start_metrics_scheduler()
     try:
@@ -79,6 +91,9 @@ def create_app() -> FastAPI:
     app.include_router(attachments.router)
     app.include_router(integrations.router)
     app.include_router(monitoring.router)
+    app.include_router(workflows.router)
+    app.include_router(workflows.runs_router)
+    app.include_router(evaluations.router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

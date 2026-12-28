@@ -25,6 +25,7 @@ import { MonitoringPage } from "./pages/MonitoringPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
+import { WorkflowsPage } from "./pages/WorkflowsPage";
 
 type ToastTone = "success" | "error" | "info";
 
@@ -37,6 +38,7 @@ interface ToastState {
 const ROUTE_NAMES: RouteName[] = [
   "chat",
   "agents",
+  "workflows",
   "history",
   "monitoring",
   "tools",
@@ -345,6 +347,14 @@ function App() {
             onRefresh={refreshCore}
             onOpenChat={openChatWithAgent}
             onManageProviders={() => navigate("providers")}
+            notify={notify}
+          />
+        )}
+        {route.name === "workflows" && (
+          <WorkflowsPage
+            agents={agents}
+            onRefresh={refreshCore}
+            onOpenRun={openRun}
             notify={notify}
           />
         )}

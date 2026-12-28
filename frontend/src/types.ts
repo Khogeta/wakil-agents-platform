@@ -1,6 +1,7 @@
 export type RouteName =
   | "chat"
   | "agents"
+  | "workflows"
   | "history"
   | "monitoring"
   | "tools"
@@ -346,6 +347,8 @@ export interface Run {
   output_truncated: boolean;
   pending_approval?: PendingApproval | null;
   feedback?: RunFeedback | null;
+  workflow_run_id?: number | null;
+  workflow_step_index?: number | null;
   created_at: string;
 }
 
@@ -545,6 +548,188 @@ export interface Health {
   version: string;
   database: string;
   demo_ready: boolean;
+}
+
+export interface WorkflowMember {
+  id: string;
+  name: string;
+  description: string;
+  provider: string;
+  model: string;
+  icon: AgentIconName;
+  color: AgentColor;
+}
+
+export interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  supervisor_id: string;
+  supervisor_name: string;
+  supervisor: WorkflowMember | null;
+  member_ids: string[];
+  members: WorkflowMember[];
+  max_subtasks: number;
+  runs_count: number;
+  last_run_status: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowPayload {
+  name: string;
+  description: string;
+  supervisor_id: string;
+  member_ids: string[];
+  max_subtasks: number;
+}
+
+export type WorkflowRunStatus = "running" | "completed" | "failed" | "awaiting_approval";
+export type WorkflowStepStatus = "pending" | "awaiting_approval" | "completed" | "failed";
+
+export interface WorkflowPlanStep {
+  index: number;
+  title: string;
+  subtask: string;
+  agent_id: string;
+  agent_name: string;
+  rationale: string;
+  status: WorkflowStepStatus;
+  run_id: number | null;
+  output: string;
+  error: string | null;
+}
+
+export interface WorkflowRun {
+  id: number;
+  workflow_id: string;
+  workflow_name: string;
+  supervisor_id: string;
+  supervisor_name: string;
+  task: string;
+  status: WorkflowRunStatus;
+  stage: string;
+  final_output: string;
+  error: string | null;
+  plan: WorkflowPlanStep[];
+  total_steps: number;
+  completed_steps: number;
+  current_step_index: number;
+  pending_run_id: number | null;
+  pending_step_index: number | null;
+  pending_approval: PendingApproval | null;
+  resumable: boolean;
+  llm_calls: number;
+  tool_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  duration_ms: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export type EvaluationTargetType = "workflow" | "agent";
+
+export interface EvaluationCaseInput {
+  id?: string;
+  task: string;
+  expected_keywords: string[];
+}
+
+export interface EvaluationCase {
+  id: string;
+  task: string;
+  expected_keywords: string[];
+}
+
+export interface EvaluationSet {
+  id: string;
+  name: string;
+  description: string;
+  target_type: EvaluationTargetType;
+  target_id: string;
+  target_name: string;
+  cases: EvaluationCase[];
+  baseline_run_id: number | null;
+  runs_count: number;
+  latest_run_id: number | null;
+  latest_pass_rate: number | null;
+  latest_avg_score: number | null;
+  baseline_pass_rate: number | null;
+  latest_regressions: number;
+  latest_improvements: number;
+  last_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EvaluationSetPayload {
+  name: string;
+  description: string;
+  target_type: EvaluationTargetType;
+  target_id: string;
+  cases: EvaluationCaseInput[];
+}
+
+export type RegressionMarker =
+  | "baseline"
+  | "regression"
+  | "improvement"
+  | "unchanged"
+  | "new";
+
+export interface EvaluationCaseResult {
+  case_id: string;
+  task: string;
+  expected_keywords: string[];
+  passed: boolean;
+  score: number;
+  matched_keywords: string[];
+  missing_keywords: string[];
+  status: string;
+  error: string | null;
+  output_excerpt: string;
+  workflow_run_id: number | null;
+  agent_run_id: number | null;
+  duration_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  regression: RegressionMarker;
+}
+
+export interface EvaluationRegression {
+  has_baseline: boolean;
+  baseline_run_id: number | null;
+  baseline_pass_rate: number | null;
+  pass_rate_delta: number;
+  avg_score_delta: number;
+  regressions: number;
+  improvements: number;
+  unchanged: number;
+  new_cases: number;
+  has_regressions: boolean;
+}
+
+export interface EvaluationRun {
+  id: number;
+  set_id: string;
+  set_name: string;
+  target_type: EvaluationTargetType;
+  target_id: string;
+  target_name: string;
+  results: EvaluationCaseResult[];
+  passed_count: number;
+  total_count: number;
+  pass_rate: number;
+  avg_score: number;
+  total_tokens: number;
+  cost_usd: number;
+  duration_ms: number;
+  is_baseline: boolean;
+  regression: EvaluationRegression;
+  created_at: string;
 }
 
 export interface StorageInfo {

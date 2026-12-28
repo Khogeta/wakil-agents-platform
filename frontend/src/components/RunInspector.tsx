@@ -13,6 +13,7 @@ import {
   ListTree,
   Puzzle,
   ShieldCheck,
+  Workflow,
   Wrench,
   X,
   XCircle,
@@ -269,6 +270,15 @@ export function RunInspector({
                 <Clock size={13} />
                 {formatDateTime(run.created_at)}
               </div>
+              {run.workflow_run_id && (
+                <div className="run-time">
+                  <Workflow size={13} />
+                  مهمة فرعية ضمن التدفق #{run.workflow_run_id}
+                  {run.workflow_step_index !== null && run.workflow_step_index !== undefined
+                    ? ` · الخطوة ${run.workflow_step_index + 1}`
+                    : ""}
+                </div>
+              )}
             </section>
 
             {run.status === "awaiting_approval" && run.pending_approval && (

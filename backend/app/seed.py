@@ -5,10 +5,18 @@ import logging
 
 from .config import get_settings
 from .db import get_db, get_meta, set_meta
+from .evaluations import create_evaluation_set, list_evaluation_sets
 from .repositories import create_agent, list_agents, update_agent
-from .schemas import AgentCreate, AgentUpdate
+from .schemas import (
+    AgentCreate,
+    AgentUpdate,
+    EvaluationCaseIn,
+    EvaluationSetCreate,
+    WorkflowCreate,
+)
 from .services import execute_and_record
 from .skills import SkillValidationError, validate_skill_mounts
+from .workflows import create_workflow, list_workflows
 
 logger = logging.getLogger("wakil.seed")
 
@@ -127,6 +135,74 @@ def seed_agents() -> None:
         with get_db() as conn:
             set_meta(conn, "agents_seeded", "1")
     _attach_seed_skills()
+
+
+def seed_workflows_and_evaluations() -> None:
+    """يزرع تدفقاً تعاونياً ومجموعة تقييم جاهزة دون إنشاء تنفيذات إضافية."""
+    settings = get_settings()
+    with get_db() as conn:
+        if get_meta(conn, "phase6_seeded"):
+            return
+    if settings.seed_demo:
+        agents = {agent.name: agent for agent in list_agents()}
+        supervisor = agents.get("مُعدّ التقارير")
+        research = agents.get("محلّل الأبحاث")
+        analyst = agents.get("محلّل البيانات")
+        if supervisor and research and analyst:
+            existing_workflows = {workflow.name for workflow in list_workflows()}
+            workflow = next(
+                (item for item in list_workflows() if item.name == "فريق التحليل والتقرير"),
+                None,
+            )
+            if workflow is None and "فريق التحليل والتقرير" not in existing_workflows:
+                workflow = create_workflow(
+                    WorkflowCreate(
+                        name="فريق التحليل والتقرير",
+                        description=(
+                            "مشرف يوزّع المهمة بين محلّل الأبحاث ومحلّل البيانات، "
+                            "ثم يجمع نتائجهما في إجابة منسّقة."
+                        ),
+                        supervisor_id=supervisor.id,
+                        member_ids=[research.id, analyst.id],
+                        max_subtasks=4,
+                    )
+                )
+            if workflow is not None:
+                existing_sets = {item.name for item in list_evaluation_sets()}
+                if "فحص دقة الإجابات الأساسية" not in existing_sets:
+                    create_evaluation_set(
+                        EvaluationSetCreate(
+                            name="فحص دقة الإجابات الأساسية",
+                            description=(
+                                "حالات مرجعية سريعة لسياسة الإجازات والحسابات؛ "
+                                "شغّلها قبل التعديلات وبعدها لاكتشاف الانحدار."
+                            ),
+                            target_type="workflow",
+                            target_id=workflow.id,
+                            cases=[
+                                EvaluationCaseIn(
+                                    task=(
+                                        "ما الحد الأقصى لأيام الإجازة السنوية التي يمكن "
+                                        "ترحيلها إلى السنة التالية؟"
+                                    ),
+                                    expected_keywords=["5"],
+                                ),
+                                EvaluationCaseIn(
+                                    task="ما قيمة خصم 15% على مبلغ 2400 ريال؟",
+                                    expected_keywords=["360"],
+                                ),
+                                EvaluationCaseIn(
+                                    task=(
+                                        "كم يوماً تصل إليه الإجازة السنوية بعد إكمال "
+                                        "خمس سنوات من الخدمة؟"
+                                    ),
+                                    expected_keywords=["30"],
+                                ),
+                            ],
+                        )
+                    )
+    with get_db() as conn:
+        set_meta(conn, "phase6_seeded", "1")
 
 
 async def seed_demo_runs() -> None:

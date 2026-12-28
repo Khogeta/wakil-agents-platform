@@ -9,6 +9,7 @@ import {
   Plus,
   PlugZap,
   Puzzle,
+  Workflow,
   Wrench,
   X,
 } from "lucide-react";
@@ -89,6 +90,7 @@ function collectRecentInvocations(
 const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: string }[] = [
   { name: "chat", label: "المحادثة", icon: MessageSquareText, hint: "شغّل الوكلاء وتحدّث معهم" },
   { name: "agents", label: "الوكلاء", icon: Bot, hint: "أنشئ الوكلاء وعدّل إعداداتهم" },
+  { name: "workflows", label: "التدفقات", icon: Workflow, hint: "فرق متعددة الوكلاء بمشرف يوزّع المهام، ونقاط حفظ، وتقييمات وانحدار" },
   { name: "documents", label: "المستندات", icon: Files, hint: "ارفع مستندات PDF و CSV وابحث فيها دلالياً مع مراجع للمصادر" },
   { name: "skills", label: "المهارات", icon: Puzzle, hint: "استعرض مكتبة المهارات واركبها على الوكلاء" },
   { name: "integrations", label: "التكاملات", icon: Plug, hint: "اربط أدوات خارجية عبر MCP و REST مع موافقة بشرية للعمليات الحساسة" },

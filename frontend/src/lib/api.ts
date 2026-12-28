@@ -4,6 +4,9 @@ import type {
   AttachmentInfo,
   DocumentInfo,
   DocumentSearchResponse,
+  EvaluationRun,
+  EvaluationSet,
+  EvaluationSetPayload,
   Health,
   Integration,
   IntegrationPayload,
@@ -26,6 +29,9 @@ import type {
   Stats,
   StorageInfo,
   ToolInfo,
+  Workflow,
+  WorkflowPayload,
+  WorkflowRun,
 } from "../types";
 
 export class ApiError extends Error {
@@ -194,6 +200,68 @@ export const api = {
   exportLangfuse: (limit = 50) =>
     request<LangfuseExportResult>(
       `/monitoring/langfuse/export?limit=${encodeURIComponent(String(limit))}`,
+      { method: "POST" },
+    ),
+  workflows: () => request<Workflow[]>("/workflows"),
+  createWorkflow: (payload: WorkflowPayload) =>
+    request<Workflow>("/workflows", { method: "POST", body: JSON.stringify(payload) }),
+  updateWorkflow: (id: string, payload: Partial<WorkflowPayload>) =>
+    request<Workflow>(`/workflows/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteWorkflow: (id: string) =>
+    request<{ message: string }>(`/workflows/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  runWorkflow: (id: string, task: string) =>
+    request<WorkflowRun>(`/workflows/${encodeURIComponent(id)}/runs`, {
+      method: "POST",
+      body: JSON.stringify({ task }),
+    }),
+  workflowRuns: (workflowId?: string, limit = 30) => {
+    const query = new URLSearchParams();
+    if (workflowId) query.set("workflow_id", workflowId);
+    query.set("limit", String(limit));
+    return request<WorkflowRun[]>(`/workflow-runs?${query.toString()}`);
+  },
+  workflowRun: (id: number) =>
+    request<WorkflowRun>(`/workflow-runs/${encodeURIComponent(String(id))}`),
+  resumeWorkflowRun: (id: number) =>
+    request<WorkflowRun>(`/workflow-runs/${encodeURIComponent(String(id))}/resume`, {
+      method: "POST",
+    }),
+  decideWorkflowApproval: (id: number, decision: "approve" | "reject", note?: string) =>
+    request<WorkflowRun>(`/workflow-runs/${encodeURIComponent(String(id))}/approval`, {
+      method: "POST",
+      body: JSON.stringify({ decision, ...(note && note.trim() ? { note: note.trim() } : {}) }),
+    }),
+  evaluationSets: () => request<EvaluationSet[]>("/evaluation-sets"),
+  createEvaluationSet: (payload: EvaluationSetPayload) =>
+    request<EvaluationSet>("/evaluation-sets", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateEvaluationSet: (id: string, payload: Partial<EvaluationSetPayload>) =>
+    request<EvaluationSet>(`/evaluation-sets/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  deleteEvaluationSet: (id: string) =>
+    request<{ message: string }>(`/evaluation-sets/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  evaluationRuns: (setId: string, limit = 20) =>
+    request<EvaluationRun[]>(
+      `/evaluation-sets/${encodeURIComponent(setId)}/runs?limit=${encodeURIComponent(String(limit))}`,
+    ),
+  runEvaluation: (setId: string) =>
+    request<EvaluationRun>(`/evaluation-sets/${encodeURIComponent(setId)}/runs`, {
+      method: "POST",
+    }),
+  setEvaluationBaseline: (setId: string, runId: number) =>
+    request<EvaluationSet>(
+      `/evaluation-sets/${encodeURIComponent(setId)}/runs/${encodeURIComponent(String(runId))}/baseline`,
       { method: "POST" },
     ),
 };

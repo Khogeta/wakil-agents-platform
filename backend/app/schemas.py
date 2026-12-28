@@ -224,6 +224,9 @@ class RunOut(BaseModel):
     pending_approval: PendingApprovalOut | None = None
     # تقييم جودة الإجابة من المستخدم (المرحلة الخامسة).
     feedback: RunFeedbackOut | None = None
+    # ربط التنفيذ بتدفق متعدد الوكلاء (المرحلة السادسة) عند تشغيله كمهمة فرعية.
+    workflow_run_id: int | None = None
+    workflow_step_index: int | None = None
     created_at: str
 
     @property
@@ -671,6 +674,287 @@ class LangfuseExportOut(BaseModel):
     failed: int = 0
     errors: list[str] = Field(default_factory=list)
     message: str = ""
+
+
+# ------------------------- التدفقات متعددة الوكلاء (المرحلة السادسة) -------------------------
+
+
+class WorkflowMemberOut(BaseModel):
+    """ملخص وكيل مشارك في تدفق (للعرض في بطاقات التدفق دون كشف التعليمات الكاملة)."""
+
+    id: str
+    name: str
+    description: str = ""
+    provider: str = ""
+    model: str = ""
+    icon: AgentIcon = "bot"
+    color: AgentColor = "teal"
+
+
+class WorkflowCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    description: str = Field(default="", max_length=240)
+    supervisor_id: str = Field(min_length=1, max_length=80)
+    member_ids: list[str] = Field(min_length=1, max_length=5)
+    max_subtasks: int = Field(default=4, ge=1, le=6)
+
+    @field_validator("name", "description", "supervisor_id")
+    @classmethod
+    def _strip_workflow_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("member_ids")
+    @classmethod
+    def _clean_member_ids(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = (item or "").strip()
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("معرّف الوكيل في الفريق غير صالح")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        if not cleaned:
+            raise ValueError("اختر وكيلاً واحداً على الأقل ضمن فريق التنفيذ")
+        return cleaned
+
+
+class WorkflowUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=60)
+    description: str | None = Field(default=None, max_length=240)
+    supervisor_id: str | None = Field(default=None, min_length=1, max_length=80)
+    member_ids: list[str] | None = Field(default=None, min_length=1, max_length=5)
+    max_subtasks: int | None = Field(default=None, ge=1, le=6)
+
+    @field_validator("name", "description", "supervisor_id")
+    @classmethod
+    def _strip_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("member_ids")
+    @classmethod
+    def _clean_optional_member_ids(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned: list[str] = []
+        for item in value:
+            candidate = (item or "").strip()
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("معرّف الوكيل في الفريق غير صالح")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        if not cleaned:
+            raise ValueError("اختر وكيلاً واحداً على الأقل ضمن فريق التنفيذ")
+        return cleaned
+
+
+class WorkflowOut(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    supervisor_id: str
+    supervisor_name: str
+    supervisor: WorkflowMemberOut | None = None
+    member_ids: list[str] = Field(default_factory=list)
+    members: list[WorkflowMemberOut] = Field(default_factory=list)
+    max_subtasks: int = 4
+    runs_count: int = 0
+    last_run_status: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class WorkflowRunCreate(BaseModel):
+    task: str = Field(min_length=1, max_length=4000)
+
+    @field_validator("task")
+    @classmethod
+    def _strip_workflow_task(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("نص المهمة مطلوب لتشغيل التدفق")
+        return value
+
+
+class WorkflowTaskPlanOut(BaseModel):
+    index: int
+    title: str
+    subtask: str
+    agent_id: str
+    agent_name: str
+    rationale: str = ""
+    status: Literal["pending", "awaiting_approval", "completed", "failed"] = "pending"
+    run_id: int | None = None
+    output: str = ""
+    error: str | None = None
+
+
+class WorkflowRunOut(BaseModel):
+    id: int
+    workflow_id: str
+    workflow_name: str
+    supervisor_id: str
+    supervisor_name: str
+    task: str
+    status: Literal["running", "completed", "failed", "awaiting_approval"] = "running"
+    stage: str = ""
+    final_output: str = ""
+    error: str | None = None
+    plan: list[WorkflowTaskPlanOut] = Field(default_factory=list)
+    total_steps: int = 0
+    completed_steps: int = 0
+    current_step_index: int = 0
+    pending_run_id: int | None = None
+    pending_step_index: int | None = None
+    pending_approval: PendingApprovalOut | None = None
+    resumable: bool = False
+    llm_calls: int = 0
+    tool_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    duration_ms: int = 0
+    created_at: str
+    updated_at: str
+
+
+# ------------------------- مجموعات التقييم واختبارات الانحدار -------------------------
+
+
+class EvaluationCaseIn(BaseModel):
+    id: str | None = Field(default=None, max_length=40)
+    task: str = Field(min_length=1, max_length=2000)
+    expected_keywords: list[str] = Field(default_factory=list, max_length=12)
+
+    @field_validator("id", "task")
+    @classmethod
+    def _strip_case_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return value.strip()
+
+    @field_validator("expected_keywords")
+    @classmethod
+    def _clean_keywords(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = " ".join((item or "").split())
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("الكلمة المفتاحية طويلة جداً (الحد 80 حرفاً)")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        return cleaned
+
+
+class EvaluationCaseOut(BaseModel):
+    id: str
+    task: str
+    expected_keywords: list[str] = Field(default_factory=list)
+
+
+class EvaluationSetCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    description: str = Field(default="", max_length=300)
+    target_type: Literal["workflow", "agent"] = "workflow"
+    target_id: str = Field(min_length=1, max_length=80)
+    cases: list[EvaluationCaseIn] = Field(min_length=1, max_length=20)
+
+    @field_validator("name", "description", "target_id")
+    @classmethod
+    def _strip_eval_text(cls, value: str) -> str:
+        return value.strip()
+
+
+class EvaluationSetUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    description: str | None = Field(default=None, max_length=300)
+    target_type: Literal["workflow", "agent"] | None = None
+    target_id: str | None = Field(default=None, min_length=1, max_length=80)
+    cases: list[EvaluationCaseIn] | None = Field(default=None, min_length=1, max_length=20)
+
+    @field_validator("name", "description", "target_id")
+    @classmethod
+    def _strip_optional_eval_text(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
+
+
+class EvaluationSetOut(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    target_type: Literal["workflow", "agent"]
+    target_id: str
+    target_name: str
+    cases: list[EvaluationCaseOut] = Field(default_factory=list)
+    baseline_run_id: int | None = None
+    runs_count: int = 0
+    latest_run_id: int | None = None
+    latest_pass_rate: float | None = None
+    latest_avg_score: float | None = None
+    baseline_pass_rate: float | None = None
+    latest_regressions: int = 0
+    latest_improvements: int = 0
+    last_run_at: str | None = None
+    created_at: str
+    updated_at: str
+
+
+class EvaluationCaseResultOut(BaseModel):
+    case_id: str
+    task: str
+    expected_keywords: list[str] = Field(default_factory=list)
+    passed: bool = False
+    score: float = 0.0
+    matched_keywords: list[str] = Field(default_factory=list)
+    missing_keywords: list[str] = Field(default_factory=list)
+    status: str = "failed"
+    error: str | None = None
+    output_excerpt: str = ""
+    workflow_run_id: int | None = None
+    agent_run_id: int | None = None
+    duration_ms: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+    regression: Literal["baseline", "regression", "improvement", "unchanged", "new"] = "new"
+
+
+class EvaluationRegressionOut(BaseModel):
+    has_baseline: bool = False
+    baseline_run_id: int | None = None
+    baseline_pass_rate: float | None = None
+    pass_rate_delta: float = 0.0
+    avg_score_delta: float = 0.0
+    regressions: int = 0
+    improvements: int = 0
+    unchanged: int = 0
+    new_cases: int = 0
+    has_regressions: bool = False
+
+
+class EvaluationRunOut(BaseModel):
+    id: int
+    set_id: str
+    set_name: str
+    target_type: Literal["workflow", "agent"]
+    target_id: str
+    target_name: str
+    results: list[EvaluationCaseResultOut] = Field(default_factory=list)
+    passed_count: int = 0
+    total_count: int = 0
+    pass_rate: float = 0.0
+    avg_score: float = 0.0
+    total_tokens: int = 0
+    cost_usd: float = 0.0
+    duration_ms: int = 0
+    is_baseline: bool = False
+    regression: EvaluationRegressionOut = Field(default_factory=EvaluationRegressionOut)
+    created_at: str
 
 
 class StorageOut(BaseModel):
