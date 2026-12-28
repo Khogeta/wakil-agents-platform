@@ -8,7 +8,6 @@ import {
   Puzzle,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import type { Agent, SkillCatalog, SkillInfo, ToolInfo } from "../types";
 import { ApiError } from "../lib/api";
@@ -23,24 +22,6 @@ interface SkillsPageProps {
   onManageAgents: () => void;
   notify: (message: string, tone?: "success" | "error" | "info") => void;
 }
-
-const SKILL_STEPS = [
-  {
-    icon: FileJson,
-    title: "تعريف من ملف منظم",
-    text: "كل مهارة ملف JSON مستقل داخل مجلد المهارات، يحدد الاسم والمنهجية والأدوات المطلوبة. أعد التحميل لالتقاط الملفات الجديدة أو المعدّلة.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "فحص الصلاحيات قبل التركيب",
-    text: "لا يمكن حفظ وكيل بمهارة تتطلب أداة غير مفعّلة لديه، ويُعاد الفحص عند كل تنفيذ. المهارة تنظّم العمل ولا تمنح أي صلاحية إضافية.",
-  },
-  {
-    icon: Sparkles,
-    title: "حقن المنهجية في التعليمات",
-    text: "تُضاف تعليمات المهارة المركّبة إلى تعليمات النظام للوكيل، وتُسجَّل معرّفات المهارات المركّبة في أثر التنفيذ لكل مهمة.",
-  },
-];
 
 function mountedAgentsFor(skillId: string, agents: Agent[]): Agent[] {
   return agents.filter((agent) => (agent.skills ?? []).includes(skillId));
@@ -197,11 +178,7 @@ export function SkillsPage({
           <div>
             <span className="page-eyebrow">المكتبة القابلة لإعادة الاستخدام</span>
             <h1>المهارات</h1>
-            <p>
-              حِزَم مهارات منظمة في ملفات JSON تصف منهجيات عمل جاهزة لإعادة الاستخدام. اربط
-              المهارة بأكثر من وكيل، وسيُتحقق تلقائياً من أن كل أدواتها المطلوبة مفعّلة قبل
-              تركيبها؛ فالمهارة تنظّم العمل ولا تمنح أي صلاحيات إضافية.
-            </p>
+            <p>منهجيات عمل جاهزة تُركَّب على الوكلاء من ملفات JSON.</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn btn-ghost" onClick={onManageAgents}>
@@ -243,10 +220,7 @@ export function SkillsPage({
               <AlertTriangle size={18} />
               <div>
                 <h2>ملفات مهارات لم تُحمَّل</h2>
-                <p>
-                  تم تجاهل الملفات التالية مع استمرار عمل بقية المكتبة. صحّح كل ملف ثم أعد التحميل
-                  من الملفات.
-                </p>
+                <p>تم تجاهل الملفات التالية؛ صحّحها ثم أعد التحميل.</p>
               </div>
             </div>
             <ul>
@@ -260,23 +234,6 @@ export function SkillsPage({
           </section>
         )}
 
-        <div className="skill-steps">
-          {SKILL_STEPS.map((step) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.title} className="skill-step-card">
-                <span className="skill-step-icon">
-                  <Icon size={18} />
-                </span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
         {skills.items.length === 0 ? (
           <div className="empty-panel">
             <span className="empty-panel-icon">
@@ -284,10 +241,7 @@ export function SkillsPage({
             </span>
             <h2>لا توجد مهارات محمّلة بعد</h2>
             <p>
-              أضف ملفات JSON منظمة إلى مجلد المهارات في الخادم (المسار الافتراضي:{" "}
-              <code dir="ltr">backend/data/skills</code>، ويمكن تغييره عبر المتغيّر{" "}
-              <code dir="ltr">WAKIL_SKILLS_DIR</code>) ثم أعد التحميل من الملفات. يمكنك أيضاً
-              تركيب المهارات المتاحة على أي وكيل من صفحة «الوكلاء».
+              أضف ملفات JSON إلى مجلد <code dir="ltr">backend/data/skills</code> ثم أعد التحميل.
             </p>
             <button type="button" className="btn btn-primary" onClick={() => void reload()} disabled={reloading}>
               {reloading ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />}

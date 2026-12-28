@@ -186,9 +186,7 @@ export function Sidebar({
           )}
         </div>
         {recentInvocations.length === 0 ? (
-          <p className="recent-empty">
-            لا توجد استدعاءات نموذج بعد. ابدأ محادثة جديدة لتظهر هنا.
-          </p>
+          <p className="recent-empty">لا توجد استدعاءات بعد.</p>
         ) : (
           <ul className="recent-list">
             {recentInvocations.map((invocation) => (

@@ -223,7 +223,6 @@ export function RunInspector({
           </span>
           <div>
             <strong>أثر التنفيذ</strong>
-            <small>الخطوات، الرموز، والتكلفة التقديرية</small>
           </div>
         </div>
         {onClose && (
@@ -238,7 +237,6 @@ export function RunInspector({
           <div className="inspector-empty">
             <span className="spinner" aria-hidden="true" />
             <h3>جارٍ تحميل أثر التنفيذ…</h3>
-            <p>نجلب الخطوات والرموز والتكلفة من سجل التنفيذ.</p>
           </div>
         )}
 
@@ -248,10 +246,7 @@ export function RunInspector({
               <ListTree size={24} />
             </span>
             <h3>لا يوجد تنفيذ محدد</h3>
-            <p>
-              شغّل مهمة من المحادثة، أو اختر تنفيذًا من سجل التنفيذ، لعرض خطواته واستدعاءات
-              أدواته ورموزه وتكلفته التقديرية هنا.
-            </p>
+            <p>شغّل مهمة أو اختر تنفيذًا من السجل لعرض أثره.</p>
           </div>
         )}
 
@@ -329,9 +324,6 @@ export function RunInspector({
                 <h4>تفصيل الرموز (Tokens)</h4>
                 <span>{formatNumber(totalTokens)}</span>
               </div>
-              <p className="card-help">
-                الرموز هي الوحدات التي يقرأها النموذج ويكتبها؛ تُستخدم لتقدير الاستهلاك والتكلفة.
-              </p>
               <div className="token-bar" aria-hidden="true">
                 <span className="token-bar-input" style={{ width: `${inputShare}%` }} />
                 <span className="token-bar-output" style={{ width: `${100 - inputShare}%` }} />
@@ -366,11 +358,6 @@ export function RunInspector({
                   النموذج: <code dir="ltr">{run.model}</code>
                 </span>
               </div>
-              <p className="card-help">
-                {run.provider === "demo"
-                  ? "المحاكي التجريبي محلي ولا يستهلك رموزًا حقيقية؛ الأرقام تقديرية لأغراض التوضيح."
-                  : "تقدير استرشادي وفق أسعار معلنة لكل مليون رمز، وقد يختلف عن فاتورة المزوّد."}
-              </p>
             </section>
 
             {run.error && (
@@ -409,10 +396,7 @@ export function RunInspector({
                   {copied ? "تم النسخ" : "نسخ الأثر"}
                 </button>
               </div>
-              <p className="trace-intro">
-                {formatNumber(run.steps.length)} خطوات مسجّلة. الخطوات أدناه هي ما نفّذه المحرّك
-                فعلياً، وليست عرضاً توضيحياً.
-              </p>
+              <p className="trace-intro">{formatNumber(run.steps.length)} خطوات مسجّلة.</p>
               <ol className="trace-list">
                 {run.steps.map((step, index) => (
                   <TraceStepItem
@@ -423,11 +407,6 @@ export function RunInspector({
                   />
                 ))}
               </ol>
-              {run.tool_calls > 0 && tools.length > 0 && (
-                <p className="trace-footnote">
-                  الأدوات المتاحة في سجل المنصة: {tools.map((tool) => tool.title_ar).join("، ")}.
-                </p>
-              )}
             </section>
           </>
         )}

@@ -1,6 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
-  Activity,
   AlertTriangle,
   Bot,
   Brain,
@@ -124,10 +123,7 @@ export function AgentsPage({
           <div>
             <span className="page-eyebrow">الإدارة</span>
             <h1>الوكلاء</h1>
-            <p>
-              أنشئ وكلاء متخصصين، وحدّد لكل وكيل تعليماته ونموذجه اللغوي والأدوات المصرّح له
-              باستخدامها. أي تعديل يُطبَّق على المهام الجديدة فوراً.
-            </p>
+            <p>أنشئ وكلاء متخصصين واضبط تعليماتهم ونماذجهم وأدواتهم.</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn btn-ghost" onClick={() => void refresh()} disabled={refreshing}>
@@ -151,9 +147,6 @@ export function AgentsPage({
           <span className="summary-chip">
             <Puzzle size={15} /> {formatNumber(skills.length)} مهارات في المكتبة
           </span>
-          <span className="summary-chip is-muted">
-            <Brain size={15} /> الذاكرة القصيرة تُمرَّر تلقائياً ضمن سياق كل مهمة
-          </span>
         </div>
 
         {agents.length === 0 ? (
@@ -162,10 +155,7 @@ export function AgentsPage({
               <Bot size={30} />
             </span>
             <h2>لا يوجد وكلاء في مساحة العمل بعد</h2>
-            <p>
-              ابدأ بإنشاء وكيل، واختر له اسماً وتعليمات ونموذجاً وأدوات. يمكنك البدء من قالب جاهز
-              داخل نافذة الإنشاء.
-            </p>
+            <p>أنشئ وكيلاً وحدّد تعليماته ونموذجه وأدواته، أو ابدأ من قالب جاهز.</p>
             <button type="button" className="btn btn-primary" onClick={openCreate}>
               <Plus size={17} />
               إنشاء أول وكيل
@@ -269,13 +259,6 @@ export function AgentsPage({
                         </strong>
                       </span>
                     </div>
-                    <div className="agent-config-item">
-                      <Activity size={15} />
-                      <span>
-                        <small>آخر حالة</small>
-                        <strong>{ready ? "جاهز للتنفيذ" : "يحتاج إعداد المفتاح"}</strong>
-                      </span>
-                    </div>
                   </div>
 
                   <details className="agent-instructions">
@@ -343,10 +326,7 @@ export function AgentsPage({
               <AlertTriangle size={24} />
             </div>
             <h2 id="delete-title">حذف الوكيل «{deleteTarget.name}»؟</h2>
-            <p>
-              سيُحذف إعداد الوكيل نهائياً ولا يمكن التراجع. سجل تنفيذاته السابقة سيبقى محفوظاً في
-              سجل التنفيذ مع اسمه.
-            </p>
+            <p>سيُحذف الوكيل نهائياً مع إعداداته، ويبقى سجل تنفيذاته محفوظاً.</p>
             {deleteError && (
               <p className="form-error" role="alert">
                 {deleteError}

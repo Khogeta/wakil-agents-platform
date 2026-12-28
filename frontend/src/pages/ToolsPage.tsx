@@ -9,12 +9,10 @@ import {
   FileText,
   FolderOpen,
   Globe,
-  Lock,
   MessageSquareQuote,
   Plug,
   Puzzle,
   ShieldCheck,
-  Sparkles,
   SquarePen,
   Wrench,
 } from "lucide-react";
@@ -46,29 +44,6 @@ const TOOL_META: Record<
   file_edit: { icon: SquarePen, tone: "rose", step: "تعديل ملف بموافقة ونسخة احتياطية" },
   document_search: { icon: FileSearch, tone: "sky", step: "بحث دلالي موثّق بالمصادر" },
 };
-
-const SECURITY_POINTS = [
-  {
-    icon: ShieldCheck,
-    title: "صلاحيات صريحة لكل أداة",
-    text: "كل أداة تُعرّف بمخطط واضح للمدخلات ونطاق صلاحيات محدد. الوكيل لا يرى ولا يستدعي إلا الأدوات التي فعّلتها له من إعداداته.",
-  },
-  {
-    icon: Lock,
-    title: "القراءة فقط هي الأصل",
-    text: "معظم الأدوات قراءة فقط: قاعدة البيانات تقبل استعلامات SELECT ضمن جداول مسموحة، وقارئ الملفات والبحث في المستندات يقرآن فقط. أما إنشاء الملفات وتعديلها فمحصوران داخل مجلد المعرفة، ولا يُنفَّذ أي منهما إلا بعد موافقة بشرية صريحة، مع منع الاستبدال والاحتفاظ بنسخة احتياطية قبل أي تعديل.",
-  },
-  {
-    icon: Code2,
-    title: "بلا تنفيذ كود عشوائي",
-    text: "الآلة الحاسبة لا تستخدم تنفيذ الأوامر أو الدوال المدمجة الخطرة، بل تحلل العبارة الحسابية إلى شجرة نحوية وتقبل عمليات محددة فقط.",
-  },
-  {
-    icon: Plug,
-    title: "موافقة بشرية للعمليات الحساسة",
-    text: "أدوات MCP و REST الحساسة وأداتا إنشاء الملفات وتعديلها توقف التنفيذ قبل كل استدعاء وتُحفظ حالته حتى تختار الموافقة أو الرفض. لا تُرسل أي بيانات للخدمة الخارجية ولا يُعدَّل أي ملف قبل قرارك، ويُعرض تفاصيل العملية ويُسجَّل القرار في أثر التنفيذ.",
-  },
-];
 
 export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
@@ -160,24 +135,9 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
         </button>
         {open && (
           <div className="tool-schema">
-            <p>
-              مخطط JSON (صيغة معيارية لوصف البيانات) يحدد الحقول التي تقبلها الأداة وأنواعها
-              وحدودها، ويتحقق منها المحرّك قبل التنفيذ.
-            </p>
             <pre dir="ltr">{prettyJson(tool.parameters)}</pre>
           </div>
         )}
-
-        <p className="tool-card-foot">
-          <Sparkles size={13} />
-          {isExternal
-            ? needsApproval
-              ? "أداة خارجية حساسة: لا تُستدعى إلا إذا فعّلها الوكيل، ويتوقف التنفيذ لطلب موافقتك قبل كل استدعاء."
-              : "أداة خارجية مفعّلة للتنفيذ المباشر: لا تُستدعى إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."
-            : needsApproval
-              ? "أداة كتابة محلية حساسة: لا تُستدعى إلا إذا فعّلها الوكيل، ويتوقف التنفيذ لطلب موافقتك قبل كل استدعاء."
-              : "لا تُستدعى هذه الأداة إلا إذا فعّلها الوكيل من صفحة «الوكلاء»."}
-        </p>
       </article>
     );
   };
@@ -239,11 +199,7 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
           <div>
             <span className="page-eyebrow">التوسّع والأمان</span>
             <h1>سجل الأدوات</h1>
-            <p>
-              الأدوات هي الجسور بين الوكيل والعالم الخارجي. كل أداة هنا مسجّلة بمخطط صريح
-              للمدخلات وصلاحيات محددة، سواء كانت أداة أصلية داخلية أو أداة خارجية عبر MCP أو REST،
-              ولا يستطيع أي وكيل استدعاءها إلا إذا كانت مفعّلة في إعداداته.
-            </p>
+            <p>الأدوات المتاحة للوكلاء وصلاحياتها ومخططات مدخلاتها.</p>
           </div>
           <div className="page-actions">
             {onManageIntegrations && (
@@ -293,16 +249,9 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
                 {storage.files_dir}
               </code>
               <p>
-                {storage.is_desktop ? (
-                  <>
-                    هذا هو المسار الفعلي الذي تقرأ منه أدوات المعرفة وتكتب فيه داخل نسخة سطح
-                    المكتب. يقع عادةً داخل بيانات المستخدم، وهو منفصل عن مجلد المشروع{" "}
-                    <code dir="ltr">backend/data/files</code>؛ لذلك لا تظهر تعديلات الوكيل في
-                    نسخة المشروع تلقائياً.
-                  </>
-                ) : (
-                  "هذا هو المسار الفعلي الذي تقرأ منه أدوات المعرفة وتكتب فيه عند تشغيل الخادم المحلي. أما نسخة سطح المكتب فتستخدم مجلداً منفصلاً داخل بيانات المستخدم."
-                )}
+                {storage.is_desktop
+                  ? "مسار بيانات نسخة سطح المكتب، منفصل عن مجلد المشروع."
+                  : "المسار الفعّال لملفات المعرفة عند تشغيل الخادم المحلي."}
               </p>
               <p className="storage-banner-backups">
                 النسخ الاحتياطية لتعديلات الملفات:{" "}
@@ -317,32 +266,6 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
             entry.kind === "tool" ? renderToolCard(entry.tool) : renderExternalGroup(entry.group),
           )}
         </div>
-
-        <section className="info-section">
-          <div className="section-heading">
-            <span className="section-icon">
-              <ShieldCheck size={20} />
-            </span>
-            <div>
-              <h2>ضوابط الأمان</h2>
-              <p>الأمن جزء من تصميم الأدوات نفسها، لا إضافة لاحقة عليها.</p>
-            </div>
-          </div>
-          <div className="security-grid">
-            {SECURITY_POINTS.map((point) => {
-              const Icon = point.icon;
-              return (
-                <div key={point.title} className="security-card">
-                  <span className="security-icon">
-                    <Icon size={19} />
-                  </span>
-                  <h3>{point.title}</h3>
-                  <p>{point.text}</p>
-                </div>
-              );
-            })}
-          </div>
-        </section>
       </div>
     </div>
   );

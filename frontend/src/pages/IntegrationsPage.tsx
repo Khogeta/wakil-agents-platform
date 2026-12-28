@@ -55,29 +55,6 @@ interface IntegrationsPageProps {
   notify: Notify;
 }
 
-const GUIDE_STEPS = [
-  {
-    icon: Plug,
-    title: "بروتوكول MCP",
-    text: "أضف خادم MCP عبر Streamable HTTP، ثم اختبر الاتصال ليتعرّف «وكيل» تلقائياً على أدوات الخادم ويضيفها إلى سجل الأدوات وأدوات الوكلاء. ويدعم «وكيل» ربط الحساب عبر OAuth في المتصفح بتسجيل عميل تلقائي (DCR) أو Client ID وClient Secret يدويين لمزوّدين مثل Google Drive.",
-  },
-  {
-    icon: Globe,
-    title: "واجهات REST",
-    text: "اربط أي واجهة REST بعنوان وطريقة ومخطط مدخلات واضح. تُستبدل معاملات المسار بين أقواس مثل {id} من وسائط الأداة، ويُرسل الباقي كمعاملات استعلام أو جسم JSON.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "موافقة بشرية للعمليات الحساسة",
-    text: "عند تفعيل الموافقة يتوقف التنفيذ قبل كل استدعاء خارجي وتُحفظ حالته، ثم يستأنف من حيث توقف بعد موافقتك أو رفضك، ويُسجَّل القرار في أثر التنفيذ.",
-  },
-  {
-    icon: KeyRound,
-    title: "الأسرار تبقى محلية",
-    text: "رموز المصادقة تُحفظ في قاعدة SQLite المحلية ولا تُعاد كاملة إلى المتصفح؛ تظهر آخر أربعة أحرف فقط للتحقق. لا تضع الأسرار في الترويسات المخصصة أو العنوان.",
-  },
-];
-
 const EMPTY_SCHEMA_TEXT = '{\n  "type": "object",\n  "properties": {}\n}';
 
 const REST_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
@@ -510,15 +487,10 @@ function IntegrationCard({
               {integration.oauth_connected ? (
                 <span>
                   حساب OAuth مرتبط ومحفوظ محلياً
-                  {integration.oauth_has_refresh_token
-                    ? " مع رمز تجديد يُحدَّث تلقائياً قبل انتهاء الصلاحية."
-                    : " دون رمز تجديد؛ ستحتاج إلى إعادة الربط عند انتهاء صلاحية رمز الوصول."}
+                  {integration.oauth_has_refresh_token ? "" : " (دون رمز تجديد)"}
                 </span>
               ) : (
-                <span>
-                  لم يُربط حساب OAuth بعد. اضغط «ربط الحساب عبر المتصفح» لتسجيل الدخول
-                  وتفعيل التكامل واكتشاف أدواته تلقائياً.
-                </span>
+                <span>لم يُربط حساب OAuth بعد.</span>
               )}
               {integration.oauth_token_expires_at && integration.oauth_connected && (
                 <small>
@@ -526,26 +498,14 @@ function IntegrationCard({
                   <code dir="ltr">{formatDateTime(integration.oauth_token_expires_at)}</code>
                 </small>
               )}
-              <small>
-                {integration.oauth_client_id ? (
-                  integration.oauth_client_source === "dynamic" ? (
-                    <>
-                      عميل OAuth مسجَّل تلقائياً (DCR):{" "}
-                      <code dir="ltr">{integration.oauth_client_id}</code>
-                    </>
-                  ) : (
-                    <>
-                      OAuth Client ID محفوظ محلياً:{" "}
-                      <code dir="ltr">{integration.oauth_client_id}</code>
-                      {integration.oauth_has_client_secret
-                        ? " · Client Secret محفوظ ومقنّع."
-                        : " · دون Client Secret."}
-                    </>
-                  )
-                ) : (
-                  "لم يُضبط OAuth Client ID؛ سيُستخدم التسجيل الديناميكي (DCR) إن كان الخادم يدعمه، أو أضفه من «تعديل الإعدادات»."
-                )}
-              </small>
+              {integration.oauth_client_id && (
+                <small>
+                  {integration.oauth_client_source === "dynamic"
+                    ? "عميل OAuth (DCR): "
+                    : "OAuth Client ID: "}
+                  <code dir="ltr">{integration.oauth_client_id}</code>
+                </small>
+              )}
               {integration.oauth_scope && (
                 <small>
                   النطاقات الممنوحة: <code dir="ltr">{integration.oauth_scope}</code>
@@ -553,16 +513,16 @@ function IntegrationCard({
               )}
             </>
           ) : integration.auth_type === "none" ? (
-            <span>دون مصادقة: لن يُرسل أي رمز إلى الخدمة الخارجية.</span>
+            <span>دون مصادقة.</span>
           ) : integration.has_auth_secret ? (
             <span>
               {integration.auth_type === "header"
-                ? `رمز الترويسة «${integration.auth_header}» محفوظ محلياً:`
-                : "رمز Bearer محفوظ محلياً:"}{" "}
+                ? `رمز الترويسة «${integration.auth_header}»:`
+                : "رمز Bearer:"}{" "}
               <code dir="ltr">{integration.auth_secret_masked}</code>
             </span>
           ) : (
-            <span>لم يُحفظ رمز مصادقة بعد لهذا التكامل.</span>
+            <span>لم يُحفظ رمز مصادقة بعد.</span>
           )}
           {Object.keys(integration.headers ?? {}).length > 0 && (
             <small>
@@ -590,10 +550,7 @@ function IntegrationCard({
           <div className="oauth-pending-body">
             <strong>بانتظار تسجيل الدخول في المتصفح</strong>
             <p>{oauthFlow.message}</p>
-            <small>
-              أبقِ هذه الصفحة مفتوحة؛ تُتابع الحالة تلقائياً وتُفعَّل الأدوات فور إكمال تسجيل
-              الدخول. إن أُغلق المتصفح قبل إكمال الربط فاستخدم الرابط أدناه.
-            </small>
+            <small>تُتابع الحالة تلقائياً وتُفعَّل الأدوات بعد إكمال الدخول.</small>
             <div className="oauth-pending-actions">
               {oauthFlow.authorization_url && (
                 <a
@@ -694,7 +651,7 @@ function IntegrationCard({
         ) : (
           <p className="integration-no-tools">
             {isMcp
-              ? "لم تُكتشف أدوات من هذا الخادم بعد. اضغط «اختبار الاتصال» ليتم استدعاء tools/list وتسجيل الأدوات تلقائياً."
+              ? "لم تُكتشف أدوات بعد. اضغط «اختبار الاتصال» لاكتشافها."
               : "أضف إعدادات أداة REST ثم احفظ التعديلات."}
           </p>
         )}
@@ -729,8 +686,7 @@ function IntegrationCard({
       {confirmDelete && (
         <div className="provider-confirm" role="alert">
           <p>
-            سيُحذف التكامل «{integration.name}» نهائياً مع رمز المصادقة المحفوظ، وتُزال أدواته من
-            قوائم كل الوكلاء. التنفيذات السابقة التي استخدمته تبقى محفوظة في سجل التنفيذ.
+            سيُحذف التكامل «{integration.name}» مع رمزه المحفوظ، وتُزال أدواته من الوكلاء.
           </p>
           <div className="provider-confirm-actions">
             <button
@@ -1100,9 +1056,6 @@ function IntegrationModal({
               <h2 id="integration-modal-title">
                 {isEdit ? "تعديل إعدادات التكامل" : "ربط تكامل خارجي جديد"}
               </h2>
-              <p>
-                أدخل عنوان الخدمة ومصادقتها، وحدّد إن كانت أدواتها تتطلب موافقتك قبل كل تنفيذ حساس.
-              </p>
             </div>
           </div>
           <button
@@ -1122,7 +1075,6 @@ function IntegrationModal({
               <span className="form-step">1</span>
               <div>
                 <h3>نوع التكامل وهويته</h3>
-                <p>اختر طريقة الربط ثم سمِّ التكامل وصف وظيفته بإيجاز.</p>
               </div>
             </div>
             <div className="kind-options" role="radiogroup" aria-label="نوع التكامل">
@@ -1140,10 +1092,7 @@ function IntegrationModal({
                 </span>
                 <span>
                   <strong>خادم MCP</strong>
-                  <small>
-                    بروتوكول سياق النماذج (Model Context Protocol) عبر Streamable HTTP؛ تُكتشف
-                    أدوات الخادم تلقائياً بعد اختبار الاتصال.
-                  </small>
+                  <small>أدوات تُكتشف تلقائياً عبر Streamable HTTP.</small>
                 </span>
               </button>
               <button
@@ -1160,18 +1109,12 @@ function IntegrationModal({
                 </span>
                 <span>
                   <strong>واجهة REST</strong>
-                  <small>
-                    أداة واحدة بعنوان وطريقة HTTP ومخطط JSON Schema واضح للمدخلات؛ مناسبة
-                    لإنشاء الطلبات أو تحديث البيانات أو حذفها.
-                  </small>
+                  <small>أداة واحدة بعنوان وطريقة HTTP ومخطط مدخلات.</small>
                 </span>
               </button>
             </div>
             {isEdit && (
-              <p className="field-hint">
-                لا يمكن تغيير نوع التكامل بعد إنشائه حفاظاً على أدوات الوكلاء؛ أنشئ تكاملاً جديداً
-                إن أردت نوعاً آخر.
-              </p>
+              <p className="field-hint">لا يمكن تغيير نوع التكامل بعد إنشائه.</p>
             )}
             <div className="field-grid">
               <div className="field">
@@ -1206,7 +1149,6 @@ function IntegrationModal({
               <span className="form-step">2</span>
               <div>
                 <h3>الاتصال والمصادقة</h3>
-                <p>عنوان الخدمة وطريقة التحقق من الهوية. تُحفظ الأسرار محلياً ولا تُعرض كاملة.</p>
               </div>
             </div>
             <div className="field">
@@ -1229,8 +1171,8 @@ function IntegrationModal({
               />
               <span className="field-hint">
                 {form.kind === "mcp"
-                  ? "عنوان كامل يبدأ بـ https:// أو http:// دون معاملات استعلام أو اسم مستخدم أو كلمة مرور."
-                  : "يمكن تضمين معاملات المسار بين أقواس مثل {customer} لتُستبدل من وسائط الأداة. لا تضع مفاتيح أو أسراراً في العنوان."}
+                  ? "عنوان كامل يبدأ بـ https:// أو http://."
+                  : "يمكن تضمين معاملات المسار مثل {customer}. لا تضع أسراراً في العنوان."}
               </span>
             </div>
 
@@ -1251,9 +1193,7 @@ function IntegrationModal({
                   )}
                 </select>
                 {form.auth_type === "oauth" && (
-                  <span className="field-hint">
-                    تسجيل الدخول يتم في المتصفح ولا يُحفظ أي رمز وصول يدوياً في النموذج.
-                  </span>
+                  <span className="field-hint">تسجيل الدخول يتم في المتصفح.</span>
                 )}
               </div>
               {form.auth_type === "header" && (
@@ -1300,8 +1240,8 @@ function IntegrationModal({
                 </div>
                 <span className="field-hint">
                   {keepsSavedSecret
-                    ? `الرمز الحالي محفوظ محلياً (${integration?.auth_secret_masked})؛ أدخل قيمة جديدة فقط لاستبداله.`
-                    : "يُحفظ الرمز في قاعدة SQLite المحلية ولا يُعاد كاملاً بعد الحفظ؛ تظهر آخر أربعة أحرف فقط."}
+                    ? `الرمز الحالي محفوظ (${integration?.auth_secret_masked}). أدخل قيمة جديدة لاستبداله.`
+                    : "يُحفظ الرمز محلياً ولا يُعرض كاملاً بعد الحفظ."}
                 </span>
               </div>
             )}
@@ -1331,17 +1271,13 @@ function IntegrationModal({
                   <Info size={16} />
                   <div>
                     <p>
-                      إذا كان خادم MCP يدعم التسجيل الديناميكي لعملاء OAuth (DCR) فاترك
-                      حقلي Client ID وClient Secret فارغين؛ يسجّل «وكيل» عميلاً تلقائياً
-                      ويبدأ تسجيل الدخول في المتصفح بأمان عبر PKCE.
+                      اترك حقلي Client ID وClient Secret فارغين إذا كان الخادم يدعم التسجيل
+                      الديناميكي (DCR).
                     </p>
                     <small>
-                      لمزوّدي خدمات مثل Google Drive (لا يدعم DCR): أنشئ عميل OAuth من
-                      نوع «تطبيق سطح مكتب — Desktop app» في لوحة تحكم المزوّد (مثلاً Google
-                      Cloud مع تفعيل Google Drive API)، ثم انسخ OAuth Client ID وClient
-                      Secret إلى الحقلين أدناه. لا تحتاج إلى تسجيل عنوان إعادة توجيه
-                      يدوياً؛ يستخدم «وكيل» مؤقتاً العنوان المحلي
-                      <code dir="ltr"> http://127.0.0.1:&lt;port&gt;/callback</code>.
+                      لخدمات مثل Google Drive: أنشئ عميل OAuth من نوع «تطبيق سطح مكتب» وأدخل
+                      بياناته هنا. يُستخدم العنوان المحلي{" "}
+                      <code dir="ltr">http://127.0.0.1:&lt;port&gt;/callback</code> تلقائياً.
                     </small>
                   </div>
                 </div>
@@ -1361,9 +1297,7 @@ function IntegrationModal({
                       autoComplete="off"
                       spellCheck={false}
                     />
-                    <span className="field-hint">
-                      يُحفظ محلياً في قاعدة SQLite ولا يُعرض في أي مكان عام.
-                    </span>
+                    <span className="field-hint">يُحفظ محلياً فقط.</span>
                   </div>
                   <div className="field">
                     <label htmlFor="integration-oauth-client-secret">
@@ -1405,8 +1339,8 @@ function IntegrationModal({
                     </div>
                     <span className="field-hint">
                       {isEdit && integration?.oauth_has_client_secret
-                        ? "Client Secret الحالي محفوظ ومقنّع؛ أدخل قيمة جديدة فقط لاستبداله."
-                        : "يُحفظ محلياً في قاعدة SQLite ولا يُعاد كاملاً بعد الحفظ."}
+                        ? "السر الحالي محفوظ؛ أدخل قيمة جديدة لاستبداله."
+                        : "يُحفظ محلياً ولا يُعرض كاملاً بعد الحفظ."}
                     </span>
                   </div>
                 </div>
@@ -1419,18 +1353,13 @@ function IntegrationModal({
                     />
                     <span>
                       مسح OAuth Client Secret المحفوظ
-                      <small>
-                        {" "}
-                        يؤدي مسح بيانات العميل أو تغييرها أو تغيير عنوان الخادم إلى فصل
-                        الحساب الحالي ومسح رموزه المحلية.
-                      </small>
+                      <small>{" "}يؤدي المسح أو تغيير البيانات إلى فصل الحساب الحالي.</small>
                     </span>
                   </label>
                 )}
                 {isEdit && integration?.oauth_connected && (
                   <p className="field-hint">
-                    الحساب مرتبط حالياً عبر OAuth. تعديل Client ID/Secret أو عنوان الخادم
-                    يفصل الحساب ويطلب إعادة الربط من بطاقة التكامل بعد الحفظ.
+                    تعديل بيانات العميل أو العنوان يفصل الحساب الحالي.
                   </p>
                 )}
               </div>
@@ -1449,8 +1378,7 @@ function IntegrationModal({
                 spellCheck={false}
               />
               <span className="field-hint">
-                سطر لكل ترويسة بصيغة <code dir="ltr">Name: Value</code>. لا تضع الأسرار هنا؛
-                استخدم حقول المصادقة أعلاه. تُرفض الترويسات المحجوزة التي يضبطها العميل تلقائياً.
+                سطر لكل ترويسة بصيغة <code dir="ltr">Name: Value</code>. لا تضع الأسرار هنا.
               </span>
             </div>
           </section>
@@ -1460,11 +1388,6 @@ function IntegrationModal({
               <span className="form-step">3</span>
               <div>
                 <h3>{form.kind === "rest" ? "إعداد أداة REST" : "أدوات خادم MCP"}</h3>
-                <p>
-                  {form.kind === "rest"
-                    ? "حدّد كيف يستدعي الوكيل هذه الواجهة وما الحقول التي تقبلها."
-                    : "تُكتشف الأدوات تلقائياً من الخادم عبر tools/list بعد حفظ التكامل واختبار الاتصال."}
-                </p>
               </div>
             </div>
 
@@ -1486,8 +1409,7 @@ function IntegrationModal({
                       ))}
                     </select>
                     <span className="field-hint">
-                      GET وDELETE يرسلان الوسائط المتبقية كمعاملات استعلام؛ POST وPUT وPATCH
-                      يرسلانها كجسم JSON.
+                      GET وDELETE: معاملات استعلام؛ POST وPUT وPATCH: جسم JSON.
                     </span>
                   </div>
                   <div className="field">
@@ -1503,10 +1425,7 @@ function IntegrationModal({
                       autoComplete="off"
                       spellCheck={false}
                     />
-                    <span className="field-hint">
-                      أحرف لاتينية وأرقام و«_» أو «-» فقط، دون مسافات. يظهر للنموذج باسم يمزجه
-                      «وكيل» مع معرّف التكامل.
-                    </span>
+                    <span className="field-hint">أحرف لاتينية وأرقام و«_» أو «-» فقط.</span>
                   </div>
                 </div>
                 <div className="field">
@@ -1533,9 +1452,7 @@ function IntegrationModal({
                     spellCheck={false}
                   />
                   <span className="field-hint">
-                    كائن JSON من النوع object يحدد الحقول وأنواعها وحدودها والحقول الإلزامية. يتحقق
-                    المحرّك من الوسائط وفق هذا المخطط قبل إرسال الطلب، ويُرسل كل حقل غير مستخدم في
-                    المسار ضمن الاستعلام أو الجسم.
+                    كائن JSON يصف حقول الأداة وأنواعها والحقول الإلزامية.
                   </span>
                 </div>
               </>
@@ -1543,15 +1460,10 @@ function IntegrationModal({
               <div className="provider-note">
                 <Info size={16} />
                 <div>
-                  <p>
-                    أدوات MCP تُسجَّل بأسمائها الأصلية كما يعلنها الخادم، وتُعرض داخل «وكيل» بأسماء
-                    تشغيل مثل <code dir="ltr">ext_&lt;id&gt;_&lt;tool&gt;</code>.
-                  </p>
+                  <p>تُكتشف أدوات MCP تلقائياً بعد حفظ التكامل واختبار الاتصال أو ربط الحساب.</p>
                   <small>
-                    احفظ التكامل أولاً، ثم اضغط «اختبار الاتصال» في بطاقته ليتم تهيئة الجلسة
-                    واستدعاء tools/list وتسجيل الأدوات في كتالوج الأدوات وصفحة الوكلاء. إذا
-                    اخترت «OAuth عبر المتصفح» فابدأ الربط من بطاقة التكامل بعد الحفظ لتسجيل
-                    الدخول وتفعيل الأدوات تلقائياً.
+                    تُسجَّل الأدوات بأسماء تشغيل مثل{" "}
+                    <code dir="ltr">ext_&lt;id&gt;_&lt;tool&gt;</code>.
                   </small>
                 </div>
               </div>
@@ -1563,18 +1475,13 @@ function IntegrationModal({
               <span className="form-step">4</span>
               <div>
                 <h3>الموافقة والتفعيل</h3>
-                <p>تحكّم في طلب الموافقة البشرية وإتاحة أدوات التكامل للوكلاء.</p>
               </div>
             </div>
 
             <div className="switch-row">
               <div>
                 <strong>طلب موافقة بشرية قبل كل استدعاء</strong>
-                <p>
-                  عند التفعيل يتوقف تنفيذ المهمة قبل استدعاء أي أداة من هذا التكامل ويُحفظ أثرها،
-                  ثم يستأنف بعد موافقتك أو رفضك من المحادثة أو سجل التنفيذ. يُنصح بإبقائه مفعّلاً
-                  للعمليات التي تُنشئ بيانات أو تعدّلها أو تحذفها.
-                </p>
+                <p>يتوقف التنفيذ قبل كل استدعاء حتى توافق أو ترفض.</p>
               </div>
               <button
                 type="button"
@@ -1591,10 +1498,7 @@ function IntegrationModal({
             <div className="switch-row">
               <div>
                 <strong>تفعيل التكامل</strong>
-                <p>
-                  عند التعطيل تختفي أدوات التكامل من كتالوج الأدوات ولا يستطيع الوكلاء استدعاءها،
-                  وتبقى الإعدادات والأسرار المحفوظة كما هي.
-                </p>
+                <p>عند التعطيل تختفي أدواته وتبقى الإعدادات محفوظة.</p>
               </div>
               <button
                 type="button"
@@ -1694,11 +1598,7 @@ export function IntegrationsPage({
           <div>
             <span className="page-eyebrow">التكاملات الخارجية</span>
             <h1>التكاملات</h1>
-            <p>
-              اربط «وكيل» بأدوات خارجية عبر خوادم MCP أو واجهات REST. تُسجَّل الأدوات المكتشفة في
-              كتالوج الأدوات ويمكن تركيبها على الوكلاء، بينما تتوقف العمليات الحساسة قبل تنفيذها
-              لطلب موافقتك البشرية.
-            </p>
+            <p>اربط أدوات خارجية عبر MCP أو REST مع موافقة بشرية للعمليات الحساسة.</p>
           </div>
           <div className="page-actions">
             <button
@@ -1736,26 +1636,6 @@ export function IntegrationsPage({
           <span className="summary-chip">
             <Sparkles size={15} /> الأدوات الخارجية: {formatNumber(toolsCount)}
           </span>
-          <span className="summary-chip is-muted">
-            <ShieldCheck size={15} /> الأسرار محفوظة محلياً ومقنّعة
-          </span>
-        </div>
-
-        <div className="skill-steps provider-guide">
-          {GUIDE_STEPS.map((step) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.title} className="skill-step-card">
-                <span className="skill-step-icon">
-                  <Icon size={18} />
-                </span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
-                </div>
-              </div>
-            );
-          })}
         </div>
 
         {integrations.length === 0 ? (
@@ -1764,10 +1644,7 @@ export function IntegrationsPage({
               <Plug size={28} />
             </span>
             <h2>لا توجد تكاملات خارجية بعد</h2>
-            <p>
-              ابدأ بربط خادم MCP لاكتشاف أدواته تلقائياً، أو أضف واجهة REST بمخطط مدخلات واضح.
-              ستظهر الأدوات فوراً في صفحة «الأدوات» ويمكنك تركيبها على وكلائك من صفحة «الوكلاء».
-            </p>
+            <p>اربط خادم MCP أو أضف واجهة REST لتظهر أدواتها في صفحة الأدوات.</p>
             <div className="integration-empty-actions">
               <button type="button" className="btn btn-primary" onClick={() => openCreate("mcp")}>
                 <Plug size={16} /> إضافة خادم MCP

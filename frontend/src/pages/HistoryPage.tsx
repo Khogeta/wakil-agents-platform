@@ -222,10 +222,7 @@ export function HistoryPage({
             <div>
               <span className="page-eyebrow">المراقبة</span>
               <h1>سجل التنفيذ</h1>
-              <p>
-                كل مهمة ينفّذها الوكلاء تُسجَّل هنا مع أثرها الكامل: الخطوات، استدعاءات الأدوات،
-                الرموز المستهلكة، المدة، والتكلفة التقديرية. اختر أي تنفيذ لعرض تسلسله بالتفصيل.
-              </p>
+              <p>سجل المهام مع الخطوات والأدوات والرموز والمدة والتكلفة.</p>
             </div>
             <div className="page-actions">
               <button type="button" className="btn btn-ghost" onClick={() => void refresh()} disabled={loading}>
@@ -258,7 +255,7 @@ export function HistoryPage({
               <div className="stat-body">
                 <small>نسبة النجاح</small>
                 <strong>{stats ? `${stats.success_rate}%` : "—"}</strong>
-                <span>من إجمالي المحاولات المسجّلة</span>
+                <span>من إجمالي المحاولات</span>
               </div>
             </div>
             <div className="stat-card tone-amber">
@@ -268,7 +265,7 @@ export function HistoryPage({
               <div className="stat-body">
                 <small>متوسط المدة</small>
                 <strong>{formatDuration(stats?.avg_duration_ms ?? 0)}</strong>
-                <span>لكل مهمة من الطلب حتى الإجابة</span>
+                <span>لكل مهمة</span>
               </div>
             </div>
             <div className="stat-card tone-violet">
@@ -294,7 +291,7 @@ export function HistoryPage({
                     ? "مجاني / تجريبي"
                     : formatCost(stats.estimated_cost_usd)}
                 </strong>
-                <span>وفق أسعار معلنة تقريبية لكل مليون رمز</span>
+                <span>أسعار تقديرية</span>
               </div>
             </div>
           </section>
@@ -377,7 +374,6 @@ export function HistoryPage({
               <div className="history-state">
                 <Loader2 size={26} className="spin" />
                 <h3>جارٍ تحميل سجل التنفيذ…</h3>
-                <p>نجلب أحدث المهام وآثارها من قاعدة البيانات المحلية.</p>
               </div>
             )}
 
@@ -387,7 +383,7 @@ export function HistoryPage({
                   <HistoryIcon size={28} />
                 </span>
                 <h3>لم يُنفَّذ أي وكيل بعد</h3>
-                <p>ابدأ مهمة من صفحة المحادثة، وسيظهر أثرها الكامل هنا فور اكتمالها.</p>
+                <p>ابدأ مهمة من صفحة المحادثة ليظهر أثرها هنا.</p>
                 <button type="button" className="btn btn-primary btn-small" onClick={onGoChat}>
                   ابدأ مهمة جديدة
                 </button>
@@ -400,7 +396,7 @@ export function HistoryPage({
                   <SearchX size={28} />
                 </span>
                 <h3>لا توجد نتائج مطابقة</h3>
-                <p>جرّب تعديل كلمة البحث أو إزالة بعض عوامل التصفية.</p>
+                <p>جرّب تعديل البحث أو إزالة بعض عوامل التصفية.</p>
                 <button type="button" className="btn btn-ghost btn-small" onClick={clearFilters}>
                   مسح عوامل التصفية
                 </button>

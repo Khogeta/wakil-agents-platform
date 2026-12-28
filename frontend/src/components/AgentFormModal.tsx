@@ -449,7 +449,6 @@ export function AgentFormModal({
             </span>
             <div>
               <h2 id="agent-modal-title">{isEdit ? "تعديل إعدادات الوكيل" : "إنشاء وكيل جديد"}</h2>
-              <p>حدّد دوره، ونموذجه اللغوي، والأدوات المصرّح له باستخدامها والمهارات المركّبة عليه.</p>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} disabled={saving} aria-label="إغلاق النافذة">
@@ -484,7 +483,6 @@ export function AgentFormModal({
               <span className="form-step">1</span>
               <div>
                 <h3>هوية الوكيل</h3>
-                <p>اسم واضح ووصف قصير يوضّح مسؤوليته للفريق.</p>
               </div>
             </div>
             <div className="field-grid">
@@ -560,7 +558,6 @@ export function AgentFormModal({
               <span className="form-step">2</span>
               <div>
                 <h3>التعليمات والنظام</h3>
-                <p>توجيهات الوكيل الدائمة: دوره، أسلوبه، حدوده، وكيفية تعامله مع النتائج.</p>
               </div>
             </div>
             <div className="field">
@@ -589,7 +586,6 @@ export function AgentFormModal({
               <span className="form-step">3</span>
               <div>
                 <h3>النموذج اللغوي</h3>
-                <p>اختر مزوّد النموذج والنموذج الذي يحلّل المهمة ويختار الأدوات.</p>
               </div>
             </div>
             <div className="field-grid two">
@@ -634,8 +630,8 @@ export function AgentFormModal({
                 </datalist>
                 <span className="field-hint">
                   {selectedProvider?.is_demo
-                    ? "المحاكي التجريبي يستخدم النموذج demo-agent."
-                    : "القائمة اقتراحات للاسترشاد فقط: اختر منها أو اكتب اسم أي نموذج يدعمه المزوّد، حتى لو لم يظهر في قائمة «المزوّدون»."}
+                    ? "المحاكي التجريبي يستخدم demo-agent."
+                    : "اقتراحات فقط؛ يمكنك كتابة أي اسم نموذج يدعمه المزوّد."}
                 </span>
               </div>
             </div>
@@ -643,22 +639,18 @@ export function AgentFormModal({
               <div className={`provider-note ${selectedProvider.configured ? "" : "is-warning"}`}>
                 {selectedProvider.configured ? <Info size={16} /> : <KeyRound size={16} />}
                 <div>
-                  <p>{selectedProvider.description_ar}</p>
                   <small>
                     {selectedProvider.is_demo
-                      ? selectedProvider.key_hint_ar || "هذا المزوّد جاهز للاستخدام."
+                      ? "جاهز للاستخدام دون مفتاح."
                       : selectedProvider.configured
                         ? selectedProvider.requires_key
-                          ? selectedProvider.key_source === "app"
-                            ? `المفتاح محفوظ داخل التطبيق (${selectedProvider.key_masked || "مخصص"}). يمكنك استبداله من صفحة «المزوّدون».`
-                            : `المفتاح مُفعَّل من متغيرات الخادم الاختيارية (${selectedProvider.key_masked || "مخفي"}). يمكنك إدخال مفتاحك الخاص من صفحة «المزوّدون».`
-                          : `العنوان الفعّال: ${selectedProvider.base_url}. يمكنك تغييره وإضافة نماذج من صفحة «المزوّدون».`
+                          ? `المفتاح محفوظ (${selectedProvider.key_masked || "مخصص"}).`
+                          : `العنوان الفعّال: ${selectedProvider.base_url}`
                         : selectedProvider.key_hint_ar}
                   </small>
                   {selectedOutputLimit > 0 && (
                     <small className="provider-token-line">
-                      السقف التلقائي لهذا النموذج: {formatNumber(selectedOutputLimit)} رمزاً لكل
-                      استدعاء، ويمكنك تخصيصه لهذا الوكيل من قسم «الحدود والذاكرة».
+                      سقف الإخراج التلقائي: {formatNumber(selectedOutputLimit)} رمز لكل استدعاء.
                     </small>
                   )}
                   {onManageProviders && !selectedProvider.is_demo && (
@@ -686,7 +678,6 @@ export function AgentFormModal({
               <span className="form-step">4</span>
               <div>
                 <h3>الأدوات المصرّح بها</h3>
-                <p>لا يستطيع الوكيل استدعاء أي أداة لم تفعّلها هنا. كل أداة تعمل ضمن صلاحيات محددة.</p>
               </div>
             </div>
             <div className="tool-options">
@@ -696,9 +687,7 @@ export function AgentFormModal({
             </div>
             {tools.length === 0 && <p className="empty-note">لم تُسجَّل أدوات بعد.</p>}
             {form.tools.length === 0 && (
-              <p className="inline-warning">
-                لن يتمكن الوكيل من الوصول إلى البيانات أو الملفات أو إجراء الحسابات ما لم تفعّل أداة واحدة على الأقل.
-              </p>
+              <p className="inline-warning">فعّل أداة واحدة على الأقل ليصل الوكيل إلى البيانات والملفات.</p>
             )}
           </section>
 
@@ -707,17 +696,10 @@ export function AgentFormModal({
               <span className="form-step">5</span>
               <div>
                 <h3>المهارات المركّبة</h3>
-                <p>
-                  مهارات جاهزة لإعادة الاستخدام من مكتبة المهارات. لا تُركَّب مهارة إلا إذا كانت
-                  كل أدواتها المطلوبة مفعّلة أعلاه، ولا تمنح المهارة أي صلاحية إضافية.
-                </p>
               </div>
             </div>
             {skills.length === 0 ? (
-              <p className="empty-note">
-                لم تُضف مهارات إلى المكتبة بعد. أضف ملفات JSON في مجلد المهارات ثم أعد التحميل من
-                صفحة «المهارات».
-              </p>
+              <p className="empty-note">لا توجد مهارات في المكتبة بعد.</p>
             ) : (
               <div className="skill-options">
                 {skills.map((skill) => {
@@ -772,8 +754,7 @@ export function AgentFormModal({
             )}
             {form.skills.length > 0 && (
               <p className="skill-selection-note">
-                <Puzzle size={13} /> المهارات المركّبة على هذا الوكيل: {form.skills.length}. ستُحقن
-                منهجياتها ضمن تعليمات النظام عند التنفيذ.
+                <Puzzle size={13} /> المهارات المركّبة: {form.skills.length}
               </p>
             )}
           </section>
@@ -783,7 +764,6 @@ export function AgentFormModal({
               <span className="form-step">6</span>
               <div>
                 <h3>الحدود والذاكرة</h3>
-                <p>تحكّم في عدد جولات استخدام الأدوات، وفي استمرارية السياق بين المهام.</p>
               </div>
             </div>
             <div className="range-field">
@@ -800,10 +780,7 @@ export function AgentFormModal({
                 value={form.max_steps}
                 onChange={(event) => set("max_steps", Number(event.target.value))}
               />
-              <p className="field-hint">
-                أقصى عدد جولات يستخدم فيها الوكيل الأدوات قبل أن يصوغ إجابته النهائية. عند بلوغ الحد
-                يتوقف طلب المزيد من الأدوات.
-              </p>
+              <p className="field-hint">أقصى عدد جولات لاستخدام الأدوات قبل صياغة الإجابة النهائية.</p>
             </div>
 
             <div className="range-field output-limit-field">
@@ -842,18 +819,15 @@ export function AgentFormModal({
                 </button>
               </div>
               <p className="field-hint">
-                حد أقصى لطول الرد الواحد، وليس عدد رموز يُطلب استهلاكها بالضرورة. القيمة 0 تستخدم
-                السقف التلقائي حسب المزوّد والنموذج
+                حد أقصى لطول الرد الواحد؛ القيمة 0 تستخدم السقف التلقائي
                 {selectedOutputLimit > 0 ? ` (${formatNumber(selectedOutputLimit)} هنا)` : ""}.
-                ارفعه إذا كانت الإجابات الطويلة تُختصر، أو اخفضه إذا كان رصيد مزوّد مثل OpenRouter لا
-                يغطي الحجز المسبق للسقف الأعلى. إن بلغ الرد السقف فسيظهر تنبيه في المحادثة والأثر.
               </p>
             </div>
 
             <div className="switch-row">
               <div>
                 <strong>ذاكرة المحادثة</strong>
-                <p>تمرير ملخصات آخر المهام الناجحة لهذا الوكيل ضمن سياق المهمة الجديدة.</p>
+                <p>تمرير ملخصات آخر المهام الناجحة إلى المهمة الجديدة.</p>
               </div>
               <button
                 type="button"
@@ -882,10 +856,7 @@ export function AgentFormModal({
                   value={form.memory_window}
                   onChange={(event) => set("memory_window", Number(event.target.value))}
                 />
-                <p className="field-hint">
-                  عدد المهام السابقة التي تُلخَّص وتُمرَّر إلى النموذج. القيم الأكبر تعطي استمرارية
-                  أكثر لكنها تستهلك رموزًا إضافية، وتُختصر الملخصات تلقائيًا.
-                </p>
+                <p className="field-hint">عدد المهام السابقة التي تُمرَّر إلى النموذج.</p>
               </div>
             )}
           </section>

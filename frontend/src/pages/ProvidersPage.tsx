@@ -32,29 +32,6 @@ interface ProvidersPageProps {
   notify: (message: string, tone?: "success" | "error" | "info") => void;
 }
 
-const GUIDE_STEPS = [
-  {
-    icon: ShieldCheck,
-    title: "المفاتيح تبقى محلية",
-    text: "كل مفتاح تدخله يُحفظ في قاعدة بيانات SQLite المحلية، ولا يُعاد كاملاً إلى المتصفح؛ تظهر آخر أربعة أحرف فقط للتحقق.",
-  },
-  {
-    icon: KeyRound,
-    title: "أولوية لما تدخله هنا",
-    text: "إعدادات التطبيق تتقدّم على متغيرات البيئة الاختيارية. عند حذف مفتاح محفوظ يعود المزوّد إلى مفتاح الخادم إن وُجد أو يصبح غير مهيأ.",
-  },
-  {
-    icon: PlugZap,
-    title: "سحابي أو محلي",
-    text: "أدخل مفاتيح OpenAI وDeepSeek وGrok وOpenRouter، أو وجّه Ollama / LM Studio إلى عنوان جهازك. قوائم النماذج المقترحة للاسترشاد فقط، ويمكنك إضافة أسماء أي نماذج تدعمها أو كتابتها مباشرة عند إنشاء الوكيل. زر اختبار الاتصال يتحقق فوراً ويستعرض النماذج المكتشفة.",
-  },
-  {
-    icon: Gauge,
-    title: "ترشيد استهلاك الرموز",
-    text: "سقف إخراج تلقائي لكل استدعاء (4,096 رمزاً، و8,192 لنماذج الاستدلال) قابل للرفع أو الخفض لكل وكيل من إعداداته، مع تعليمات نظام مختصرة ومخرجات أدوات دون حقول مكررة وتنبيه إن وصل الرد للسقف.",
-  },
-];
-
 function outputLimitSummary(provider: Provider): string {
   const limits = Array.from(
     new Set(Object.values(provider.output_limits ?? {}).filter((limit) => limit > 0)),
@@ -169,8 +146,7 @@ function ProviderCard({
           </div>
         </div>
         <p className="provider-demo-note">
-          <ShieldCheck size={14} /> يعمل دون أي مفتاح أو اتصال خارجي — مثالي لتجربة المنصة
-          واستدعاء الأدوات فعلياً قبل ربط مزوّد حقيقي.
+          <ShieldCheck size={14} /> يعمل دون مفتاح أو اتصال خارجي.
         </p>
       </article>
     );
@@ -364,8 +340,7 @@ function ProviderCard({
 
       {tokenLimitSummary && (
         <p className="provider-token-policy">
-          <Gauge size={14} /> السقف التلقائي لرموز الإخراج لكل استدعاء: {tokenLimitSummary}،
-          وقابل للرفع أو الخفض لكل وكيل من إعداداته.
+          <Gauge size={14} /> سقف الإخراج التلقائي: {tokenLimitSummary}
         </p>
       )}
 
@@ -386,15 +361,8 @@ function ProviderCard({
                 </p>
               )
             ) : (
-              <p>لا يوجد مفتاح بعد. الصق مفتاح المزوّد أدناه ثم احفظه لتفعيله.</p>
+              <p>لا يوجد مفتاح محفوظ بعد.</p>
             )}
-            <small>
-              {provider.configured
-                ? provider.key_source === "app"
-                  ? "يمكنك إدخال مفتاح جديد لاستبدال المحفوظ في أي وقت."
-                  : "أدخل مفتاحاً خاصاً بك أدناه ليصبح هو المستخدم بدلاً من مفتاح الخادم."
-                : "يُحفظ المفتاح محلياً ولا يظهر كاملاً مرة أخرى بعد الحفظ."}
-            </small>
           </div>
         </div>
       ) : (
@@ -404,11 +372,6 @@ function ProviderCard({
             <p>
               العنوان الفعّال: <code dir="ltr">{provider.base_url}</code>
             </p>
-            <small>
-              {provider.saved_in_app
-                ? "إعدادات مخصصة محفوظة داخل التطبيق. يمكنك تعديل العنوان أو النماذج المخصصة ثم الحفظ."
-                : "القيمة الافتراضية أو قيمة متغيرات الخادم. عدّل العنوان أو أضف أسماء أي نماذج تستخدمها."}
-            </small>
           </div>
         </div>
       )}
@@ -449,9 +412,7 @@ function ProviderCard({
                 {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
-            <span className="field-hint">
-              الصق المفتاح كما نسخته من لوحة تحكم المزوّد دون مسافات أو أسطر إضافية.
-            </span>
+            <span className="field-hint">يُحفظ المفتاح محلياً ولا يُعرض كاملاً بعد الحفظ.</span>
           </div>
         ) : (
           <div className="field">
@@ -474,10 +435,9 @@ function ProviderCard({
               disabled={saving || removing}
             />
             <span className="field-hint">
-              عنوان الخادم المتوافق مع OpenAI: استخدم{" "}
               <code dir="ltr">http://localhost:11434/v1</code> لـ Ollama أو{" "}
-              <code dir="ltr">http://localhost:1234/v1</code> لـ LM Studio. يمكنك أيضاً لصق
-              عنوان المحادثة الكامل مثل <code dir="ltr">/api/v1/chat</code> وسيُصحَّح تلقائياً.
+              <code dir="ltr">http://localhost:1234/v1</code> لـ LM Studio. يُصحَّح عنوان
+              المحادثة الكامل تلقائياً.
             </span>
           </div>
         )}
@@ -501,19 +461,9 @@ function ProviderCard({
             disabled={saving || removing}
           />
           <span className="field-hint">
-            {isLocal ? (
-              <>
-                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل، مثل{" "}
-                <code dir="ltr">google/gemma-3-4b</code> في LM Studio. يجب تنزيل النموذج أو
-                تحميله في الخدمة المحلية أولاً.
-              </>
-            ) : (
-              <>
-                اسم نموذج واحد في كل سطر أو مفصولاً بفواصل. القائمة أعلاه اقتراحات فقط:
-                اكتب اسم النموذج كما يقدّمه المزوّد حتى لو لم يظهر فيها. يمكنك أيضاً كتابة
-                أي اسم نموذج مباشرة عند إنشاء الوكيل أو تعديله.
-              </>
-            )}
+            {isLocal
+              ? "اسم نموذج في كل سطر؛ يجب تنزيله في الخدمة المحلية أولاً."
+              : "اسم نموذج في كل سطر. القائمة أعلاه اقتراحات فقط ويمكن كتابة أي اسم يدعمه المزوّد."}
           </span>
         </div>
       </div>
@@ -658,13 +608,7 @@ export function ProvidersPage({
           <div>
             <span className="page-eyebrow">اتصال النماذج اللغوية</span>
             <h1>المزوّدون</h1>
-            <p>
-              اربط النماذج السحابية بمفاتيح واجهاتها البرمجية أو شغّل نماذج Ollama / LM Studio
-              المحلية من داخل التطبيق، دون تحرير ملفات أو إعادة تشغيل الخادم. قوائم النماذج
-              المقترحة ليست قوائم حصرية: أضف أسماء أي نماذج تستخدمها أو اكتبها مباشرة عند إنشاء
-              الوكيل. تُحفظ الإعدادات فوراً في قاعدة البيانات المحلية وتظهر مباشرة في نموذج
-              إنشاء الوكلاء.
-            </p>
+            <p>اربط مزوّدي النماذج السحابيين أو شغّل Ollama وLM Studio محلياً.</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn btn-primary" onClick={onManageAgents}>
@@ -685,26 +629,6 @@ export function ProvidersPage({
           <span className={`summary-chip ${envKeys > 0 ? "" : "is-muted"}`}>
             <Server size={15} /> مفاتيح من متغيرات الخادم: {formatNumber(envKeys)}
           </span>
-          <span className="summary-chip is-muted">
-            <ShieldCheck size={15} /> المفاتيح تُخزَّن محلياً ولا تُعرض كاملة
-          </span>
-        </div>
-
-        <div className="skill-steps provider-guide">
-          {GUIDE_STEPS.map((step) => {
-            const Icon = step.icon;
-            return (
-              <div key={step.title} className="skill-step-card">
-                <span className="skill-step-icon">
-                  <Icon size={18} />
-                </span>
-                <div>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
-                </div>
-              </div>
-            );
-          })}
         </div>
 
         <div className="providers-grid">

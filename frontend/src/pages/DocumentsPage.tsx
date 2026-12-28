@@ -228,12 +228,7 @@ export function DocumentsPage({
           <div>
             <span className="page-eyebrow">الذاكرة والاسترجاع</span>
             <h1>المستندات</h1>
-            <p>
-              ارفع مستندات PDF و CSV ليتم تحليلها وتقطيعها وفهرستها محلياً بتضمينات دلالية دون
-              إرسال أي بيانات خارج جهازك. يستطيع الوكلاء بعد ذلك استخدام أداة «البحث في
-              المستندات» لاسترجاع المقاطع الأكثر صلة والإجابة بمراجع موثقة مثل [1] مع اسم الملف
-              وموضعه.
-            </p>
+            <p>ارفع ملفات PDF وCSV للبحث الدلالي المحلي والإجابة بمراجع موثقة.</p>
           </div>
           <div className="page-actions">
             <button type="button" className="btn btn-ghost btn-small" onClick={onManageAgents}>
@@ -269,10 +264,6 @@ export function DocumentsPage({
               </span>
               <div>
                 <h2 id="documents-upload-title">رفع مستند جديد</h2>
-                <p>
-                  الأنواع المدعومة PDF و CSV بحد أقصى 15 ميجابايت. يُحلَّل الملف ويُقسَّم إلى
-                  مقاطع ويُفهرس دلالياً محلياً فور الرفع.
-                </p>
               </div>
             </div>
 
@@ -362,9 +353,7 @@ export function DocumentsPage({
                     placeholder="مثال: سياسة الموارد البشرية 2026"
                     disabled={uploading}
                   />
-                  <span className="field-hint">
-                    يظهر في النتائج والمراجع؛ إن تركته فارغاً يُستخدم اسم الملف.
-                  </span>
+                  <span className="field-hint">يُستخدم اسم الملف إن تُرك فارغاً.</span>
                 </div>
                 <button
                   type="submit"
@@ -399,10 +388,6 @@ export function DocumentsPage({
               </span>
               <div>
                 <h2 id="documents-search-title">البحث الدلالي في المستندات</h2>
-                <p>
-                  اختبر الاسترجاع مباشرة: اكتب سؤالاً بصياغتك الطبيعية وسنعيد أكثر المقاطع صلة
-                  مع مرجع لكل مقطع واسم الملف وموضعه ودرجة التطابق.
-                </p>
               </div>
             </div>
 
@@ -443,9 +428,7 @@ export function DocumentsPage({
                 </button>
               </div>
               {documents.length === 0 && (
-                <p className="documents-search-hint">
-                  ارفع مستنداً واحداً على الأقل أعلاه لتتمكن من البحث الدلالي فيه.
-                </p>
+                <p className="documents-search-hint">ارفع مستنداً أولاً لتفعيل البحث.</p>
               )}
               {searchError && (
                 <p className="inline-warning documents-inline-error" role="alert">
@@ -513,7 +496,6 @@ export function DocumentsPage({
             </span>
             <div>
               <h2 id="documents-list-title">المستندات المفهرسة</h2>
-              <p>كل مستند هنا محفوظ محلياً ومقسّم إلى مقاطع ذات تضمينات دلالية جاهزة للبحث.</p>
             </div>
             <button
               type="button"
@@ -543,11 +525,7 @@ export function DocumentsPage({
                 <Files size={30} />
               </span>
               <h2>لا توجد مستندات مرفوعة بعد</h2>
-              <p>
-                ابدأ برفع ملف PDF أو CSV (مثل سياسات الشركة أو تقارير المبيعات) ليُفهرس محلياً،
-                ثم فعّل أداة «البحث في المستندات» لأي وكيل من صفحة «الوكلاء» أو اختبر البحث
-                مباشرة من الأعلى.
-              </p>
+              <p>ارفع ملف PDF أو CSV ليُفهرس محلياً ويصبح متاحاً للبحث.</p>
               <button type="button" className="btn btn-primary" onClick={openFilePicker}>
                 <Upload size={16} />
                 رفع أول مستند
