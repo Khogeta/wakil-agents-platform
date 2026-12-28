@@ -165,6 +165,9 @@ CREATE TABLE IF NOT EXISTS attachments (
     char_count INTEGER NOT NULL DEFAULT 0,
     truncated INTEGER NOT NULL DEFAULT 0,
     content TEXT NOT NULL DEFAULT '',
+    image_data TEXT NOT NULL DEFAULT '',
+    width INTEGER NOT NULL DEFAULT 0,
+    height INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -216,6 +219,19 @@ def init_db() -> None:
             if column_name not in integration_columns:
                 conn.execute(
                     f"ALTER TABLE integrations ADD COLUMN {column_name} {column_definition}"
+                )
+        # ترقية جدول مرفقات المحادثة في قواعد البيانات القديمة لإضافة بيانات الصور وأبعادها.
+        attachment_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(attachments)").fetchall()
+        }
+        for column_name, column_definition in (
+            ("image_data", "TEXT NOT NULL DEFAULT ''"),
+            ("width", "INTEGER NOT NULL DEFAULT 0"),
+            ("height", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if column_name not in attachment_columns:
+                conn.execute(
+                    f"ALTER TABLE attachments ADD COLUMN {column_name} {column_definition}"
                 )
 
 

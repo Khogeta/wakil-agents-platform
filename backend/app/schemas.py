@@ -133,6 +133,8 @@ class AttachmentOut(BaseModel):
     size_bytes: int = 0
     char_count: int = 0
     truncated: bool = False
+    width: int = 0
+    height: int = 0
     created_at: str
 
 

@@ -13,6 +13,7 @@ import {
   Copy,
   FileText,
   Hash,
+  Image as ImageIcon,
   Loader2,
   Menu,
   PanelLeftClose,
@@ -92,6 +93,7 @@ export const CHAT_STORAGE_KEY = "wakil:chat:v1";
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const ATTACHMENT_KIND_LABELS: Record<string, string> = {
+  image: "صورة",
   pdf: "PDF",
   docx: "Word",
   xlsx: "Excel",
@@ -113,6 +115,9 @@ function attachmentKindLabel(kind: string): string {
 
 function attachmentMeta(attachment: AttachmentInfo): string {
   const parts = [attachmentKindLabel(attachment.kind)];
+  if (attachment.kind === "image" && attachment.width && attachment.height) {
+    parts.push(`${attachment.width}×${attachment.height}`);
+  }
   if (attachment.truncated) parts.push("نص مقتطع");
   return parts.join(" · ");
 }
@@ -806,7 +811,16 @@ export function ChatPage({
                                   className="user-attachment-chip"
                                   title={`${attachment.filename} — ${attachmentMeta(attachment)}`}
                                 >
-                                  <FileText size={13} />
+                                  {attachment.kind === "image" ? (
+                                    <img
+                                      className="attachment-thumb"
+                                      src={api.attachmentImageUrl(attachment.id)}
+                                      alt=""
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <FileText size={13} />
+                                  )}
                                   <span>{attachment.filename}</span>
                                 </span>
                               ))}
@@ -967,7 +981,16 @@ export function ChatPage({
                       className="attachment-chip"
                       title={`${attachment.filename} — ${attachmentMeta(attachment)}`}
                     >
-                      <FileText size={13} />
+                      {attachment.kind === "image" ? (
+                        <img
+                          className="attachment-thumb"
+                          src={api.attachmentImageUrl(attachment.id)}
+                          alt=""
+                          loading="lazy"
+                        />
+                      ) : (
+                        <FileText size={13} />
+                      )}
                       <span className="attachment-chip-name">{attachment.filename}</span>
                       <span className="attachment-chip-meta">{attachmentMeta(attachment)}</span>
                       <button
@@ -985,7 +1008,7 @@ export function ChatPage({
                   {uploading && (
                     <span className="attachment-uploading" role="status">
                       <Loader2 size={13} className="spin" />
-                      جارٍ رفع الملف واستخراج نصه…
+                      جارٍ رفع المرفق وتجهيزه…
                     </span>
                   )}
                   {uploadError && (
@@ -1012,7 +1035,7 @@ export function ChatPage({
                       : uploading
                         ? "جارٍ رفع الملفات…"
                         : attachments.length > 0
-                          ? "اكتب سؤالك عن الملفات المرفقة، أو أرسل بدون نص لتلخيصها…"
+                          ? "اكتب سؤالك عن المرفقات، أو أرسل بدون نص لتلخيصها…"
                           : "اكتب مهمتك هنا…"
                 }
                 maxLength={4000}
@@ -1040,7 +1063,7 @@ export function ChatPage({
                             ? "جارٍ رفع الملفات…"
                             : attachments.length >= MAX_ATTACHMENTS
                               ? `بلغت الحد الأقصى (${MAX_ATTACHMENTS} ملفات)`
-                              : "إرفاق ملفات (PDF، Word، Excel، PowerPoint، نصوص، CSV، JSON وغيرها)"
+                              : "إرفاق ملفات أو صور (PNG/JPEG/WebP/GIF، PDF، Word، Excel، PowerPoint، نصوص، CSV، JSON وغيرها)"
                     }
                     aria-label="إرفاق ملفات للمحادثة"
                   >
@@ -1082,8 +1105,8 @@ export function ChatPage({
                 <kbd>Enter</kbd> للإرسال، و<kbd>Shift</kbd>+<kbd>Enter</kbd> لسطر جديد
               </span>
               <span>
-                المرفقات: حتى {MAX_ATTACHMENTS} ملفات، 20 م.ب لكل ملف، ويُستخرج نصها لاستخدامها في
-                الإجابة
+                المرفقات: حتى {MAX_ATTACHMENTS} مرفقات (ملفات أو صور PNG/JPEG/WebP/GIF)، 20 م.ب
+                لكل مرفق؛ تُستخدم نصوص الملفات في الإجابة، وتُحلَّل الصور مع النماذج الداعمة للرؤية.
               </span>
             </p>
           </div>

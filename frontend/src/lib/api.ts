@@ -119,6 +119,7 @@ export const api = {
   },
   deleteAttachment: (id: string) =>
     request<{ message: string }>(`/attachments/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  attachmentImageUrl: (id: string) => `/api/attachments/${encodeURIComponent(id)}/image`,
   documents: () => request<DocumentInfo[]>("/documents"),
   uploadDocument: (file: File, title?: string) => {
     const data = new FormData();

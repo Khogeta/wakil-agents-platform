@@ -1008,6 +1008,21 @@
   color: var(--accent);
 }
 
+.attachment-thumb {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  object-fit: cover;
+  border: 1px solid rgba(12, 117, 101, 0.18);
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.user-attachment-chip .attachment-thumb {
+  width: 15px;
+  height: 15px;
+}
+
 .attachment-chip-name {
   max-width: 220px;
   overflow: hidden;

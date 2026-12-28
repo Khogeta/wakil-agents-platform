@@ -254,6 +254,7 @@ async def execute_agent(
     approval_decisions: dict[str, dict[str, Any]] | None = None,
     elapsed_offset_ms: int = 0,
     user_content: str | None = None,
+    images: list[dict[str, str]] | None = None,
 ) -> AgentExecutionResult:
     """ينفّذ مهمة واحدة عبر مخطط LangGraph ويعيد نتيجة كاملة قابلة للتخزين والعرض.
 
@@ -307,9 +308,12 @@ async def execute_agent(
         _memory_block(memory_runs or [], agent),
         skills=mounted_skills,
     )
+    user_message: dict[str, Any] = {"role": "user", "content": user_content or task}
+    if images:
+        user_message["images"] = [dict(image) for image in images]
     initial_messages: list[dict[str, Any]] = [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_content or task},
+        user_message,
     ]
 
     async def reason_node(state: AgentState) -> AgentState:

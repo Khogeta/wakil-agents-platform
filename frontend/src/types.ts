@@ -241,6 +241,8 @@ export interface AttachmentInfo {
   size_bytes: number;
   char_count: number;
   truncated: boolean;
+  width: number;
+  height: number;
   created_at: string;
 }
 

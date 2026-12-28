@@ -772,6 +772,9 @@ def _split_attachment_message(content: str) -> tuple[str, list[dict[str, Any]]]:
             {
                 "name": attrs.get("name") or "ملف",
                 "type": attrs.get("type") or "text",
+                "mime": attrs.get("mime") or "",
+                "width": attrs.get("width") or "",
+                "height": attrs.get("height") or "",
                 "truncated": attrs.get("truncated") == "true",
                 "content": item.group(2).strip(),
             }
@@ -826,11 +829,34 @@ def _attachment_excerpt(question: str, content: str, limit: int = 1200) -> str:
 def _compose_attachments(question: str, attachments: list[dict[str, Any]]) -> str:
     lines = ["### تحليل المرفقات"]
     lines.append(f"- **عدد الملفات المرفقة:** {len(attachments)}")
+    image_count = 0
     for attachment in attachments:
         type_label = attachment.get("type") or "ملف"
-        char_count = len(attachment.get("content") or "")
-        lines.append(f"- **{attachment['name']}** ({type_label}، {_fmt(char_count)} حرفاً)")
+        if type_label == "image":
+            image_count += 1
+            mime = attachment.get("mime") or "صورة"
+            width = attachment.get("width") or ""
+            height = attachment.get("height") or ""
+            dims = f"، {width}×{height} بكسل" if width and height else ""
+            lines.append(f"- **{attachment['name']}** (صورة {mime}{dims})")
+        else:
+            char_count = len(attachment.get("content") or "")
+            lines.append(f"- **{attachment['name']}** ({type_label}، {_fmt(char_count)} حرفاً)")
     for attachment in attachments:
+        if attachment.get("type") == "image":
+            mime = attachment.get("mime") or "صورة"
+            width = attachment.get("width") or ""
+            height = attachment.get("height") or ""
+            dims = f"، {width}×{height} بكسل" if width and height else ""
+            lines.append(f"\n#### صورة «{attachment['name']}»")
+            lines.append(
+                f"استُلمت الصورة المرفقة ({mime}{dims}) وأُرسلت بصرياً إلى النموذج المختار. "
+                "الوضع التجريبي المحلي لا يحلّل محتوى الصور بصرياً، لذا لا يستطيع وصف الصورة أو قراءة النص بداخلها."
+            )
+            lines.append(
+                "> لتحليل الصورة فعلياً اختر مزوّداً ونموذجاً يدعم الرؤية (Vision) ثم أعد إرسال الرسالة نفسها."
+            )
+            continue
         content = str(attachment.get("content") or "").strip()
         lines.append(f"\n#### من الملف «{attachment['name']}»")
         if content:
@@ -839,9 +865,11 @@ def _compose_attachments(question: str, attachments: list[dict[str, Any]]) -> st
             lines.append("لم يتّسع سياق المهمة لعرض محتوى هذا المرفق.")
         if attachment.get("truncated"):
             lines.append("\n> ملاحظة: الملف أطول من الحد المستخرج، لذا يعرض المقتطف جزءاً من محتواه.")
-    lines.append(
-        "\n---\n*أُعدّت هذه الإجابة في الوضع التجريبي المحلي استناداً إلى النص المستخرج من المرفقات.*"
-    )
+    if image_count == len(attachments):
+        footer = "أُعدّت هذه الإجابة في الوضع التجريبي المحلي استناداً إلى بيانات الصورة الوصفية فقط."
+    else:
+        footer = "أُعدّت هذه الإجابة في الوضع التجريبي المحلي استناداً إلى النص المستخرج من المرفقات."
+    lines.append(f"\n---\n*{footer}*")
     return "\n".join(lines)
 
 

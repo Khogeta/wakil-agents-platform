@@ -82,8 +82,12 @@ _BINARY_SIGNATURES: tuple[tuple[bytes, str], ...] = (
 )
 
 _SUPPORTED_HINT = (
-    "الصيغ المدعومة تشمل PDF وWord (docx) وExcel (xlsx) وPowerPoint (pptx) "
-    "وصيغ OpenDocument وRTF وCSV/TSV وJSON وMarkdown والنصوص والأكواد."
+    "الصيغ المدعومة تشمل صور PNG/JPEG/WebP/GIF وPDF وWord (docx) وExcel (xlsx) "
+    "وPowerPoint (pptx) وصيغ OpenDocument وRTF وCSV/TSV وJSON وMarkdown والنصوص والأكواد."
+)
+_SUPPORTED_IMAGE_HINT = (
+    "صيغ الصور المدعومة هي PNG وJPEG وWebP وGIF فقط. "
+    "حوّل الصورة إلى إحدى هذه الصيغ ثم أعد رفعها."
 )
 
 
@@ -93,6 +97,10 @@ class ExtractedAttachment:
     text: str
     char_count: int
     truncated: bool = False
+    image_data: bytes | None = None
+    mime_type: str = ""
+    width: int = 0
+    height: int = 0
 
 
 def _clean_text(value: str) -> str:
@@ -441,8 +449,120 @@ def _detect_magic(raw: bytes) -> str:
     return ""
 
 
+def _jpeg_dimensions(raw: bytes) -> tuple[int, int] | None:
+    length = len(raw)
+    if length < 4 or not raw.startswith(b"\xff\xd8"):
+        return None
+    position = 2
+    while position < length:
+        while position < length and raw[position] != 0xFF:
+            position += 1
+        while position < length and raw[position] == 0xFF:
+            position += 1
+        if position >= length:
+            break
+        marker = raw[position]
+        position += 1
+        if marker in {0xD8, 0xD9, 0x01} or 0xD0 <= marker <= 0xD7:
+            continue
+        if position + 2 > length:
+            break
+        segment_length = int.from_bytes(raw[position : position + 2], "big")
+        if segment_length < 2 or position + segment_length > length:
+            break
+        if 0xC0 <= marker <= 0xCF and marker not in {0xC4, 0xC8, 0xCC}:
+            if segment_length >= 7:
+                height = int.from_bytes(raw[position + 3 : position + 5], "big")
+                width = int.from_bytes(raw[position + 5 : position + 7], "big")
+                if width > 0 and height > 0:
+                    return width, height
+            return None
+        if marker == 0xDA:
+            break
+        position += segment_length
+    return None
+
+
+def _webp_dimensions(raw: bytes) -> tuple[int, int] | None:
+    if len(raw) < 20 or raw[:4] != b"RIFF" or raw[8:12] != b"WEBP":
+        return None
+    position = 12
+    length = len(raw)
+    while position + 8 <= length:
+        chunk_id = raw[position : position + 4]
+        chunk_size = int.from_bytes(raw[position + 4 : position + 8], "little")
+        data = position + 8
+        if data + chunk_size > length:
+            break
+        if chunk_id == b"VP8X" and chunk_size >= 10:
+            width = int.from_bytes(raw[data + 4 : data + 7], "little") + 1
+            height = int.from_bytes(raw[data + 7 : data + 10], "little") + 1
+            return width, height
+        if chunk_id == b"VP8 " and chunk_size >= 10:
+            if raw[data + 3 : data + 6] == b"\x9d\x01\x2a":
+                width = int.from_bytes(raw[data + 6 : data + 8], "little") & 0x3FFF
+                height = int.from_bytes(raw[data + 8 : data + 10], "little") & 0x3FFF
+                if width > 0 and height > 0:
+                    return width, height
+            return None
+        if chunk_id == b"VP8L" and chunk_size >= 5:
+            if raw[data] == 0x2F:
+                bits = int.from_bytes(raw[data + 1 : data + 5], "little")
+                width = (bits & 0x3FFF) + 1
+                height = ((bits >> 14) & 0x3FFF) + 1
+                return width, height
+            return None
+        position = data + chunk_size + (chunk_size & 1)
+    return None
+
+
+def _parse_image(raw: bytes) -> tuple[str, int, int] | None:
+    """يتحقق من توقيع صورة مدعومة ويقرأ أبعادها دون فك ضغط كامل للبيانات."""
+    if len(raw) >= 24 and raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        if raw[12:16] != b"IHDR":
+            return None
+        width = int.from_bytes(raw[16:20], "big")
+        height = int.from_bytes(raw[20:24], "big")
+        if width > 0 and height > 0:
+            return "image/png", width, height
+        return None
+    if len(raw) >= 10 and raw.startswith((b"GIF87a", b"GIF89a")):
+        width = int.from_bytes(raw[6:8], "little")
+        height = int.from_bytes(raw[8:10], "little")
+        if width > 0 and height > 0:
+            return "image/gif", width, height
+        return None
+    jpeg = _jpeg_dimensions(raw)
+    if jpeg is not None:
+        return "image/jpeg", jpeg[0], jpeg[1]
+    webp = _webp_dimensions(raw)
+    if webp is not None:
+        return "image/webp", webp[0], webp[1]
+    return None
+
+
+def _extract_image(raw: bytes) -> ExtractedAttachment:
+    parsed = _parse_image(raw)
+    if parsed is None:
+        raise AttachmentError(
+            "تعذّر قراءة الصورة. قد يكون الملف تالفاً أو بصيغة غير مدعومة. "
+            + _SUPPORTED_IMAGE_HINT
+        )
+    mime, width, height = parsed
+    return ExtractedAttachment(
+        kind="image",
+        text="",
+        char_count=0,
+        truncated=False,
+        image_data=raw,
+        mime_type=mime,
+        width=width,
+        height=height,
+    )
+
+
 def extract_attachment(filename: str, raw: bytes) -> ExtractedAttachment:
-    """يستخرج نصاً قابلاً للقراءة من ملف مرفق بحسب امتداده أو محتواه."""
+    """يستخرج نصاً قابلاً للقراءة أو بيانات صورة من ملف مرفق بحسب امتداده أو محتواه."""
     suffix = Path(filename).suffix.lower()
     if suffix == ".pdf" or raw.startswith(b"%PDF-"):
         return _extract_pdf(raw)
@@ -462,9 +582,9 @@ def extract_attachment(filename: str, raw: bytes) -> ExtractedAttachment:
         return _extract_rtf(raw)
 
     if suffix in _IMAGE_EXTENSIONS:
-        raise AttachmentError(
-            "ملفات الصور غير مدعومة حالياً في مرفقات المحادثة. أرفق مستنداً نصياً أو PDF أو ملف Office."
-        )
+        return _extract_image(raw)
+    if _parse_image(raw) is not None:
+        return _extract_image(raw)
     if suffix in _ARCHIVE_EXTENSIONS:
         raise AttachmentError("الملفات المضغوطة غير مدعومة كمرفقات. فكّ الضغط ثم أرفق الملف المطلوب.")
     if suffix in _LEGACY_OFFICE_EXTENSIONS:
@@ -479,9 +599,10 @@ def extract_attachment(filename: str, raw: bytes) -> ExtractedAttachment:
         raise AttachmentError(f"الملف «{suffix}» ملف ثنائي غير مدعوم. {_SUPPORTED_HINT}")
 
     magic = _detect_magic(raw)
-    if magic in {"image"}:
+    if magic == "image":
         raise AttachmentError(
-            "ملفات الصور غير مدعومة حالياً في مرفقات المحادثة. أرفق مستنداً نصياً أو PDF أو ملف Office."
+            "تعذّر قراءة الصورة. قد يكون الملف تالفاً أو بصيغة غير مدعومة. "
+            + _SUPPORTED_IMAGE_HINT
         )
     if magic in {"zip", "archive", "binary", "ole"}:
         raise AttachmentError(

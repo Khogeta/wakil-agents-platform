@@ -51,6 +51,34 @@ def _content_to_text(content: Any) -> str:
     return str(content or "")
 
 
+def _user_content(msg: dict[str, Any]) -> str | list[dict[str, Any]]:
+    text = str(msg.get("content", "") or "")
+    images = msg.get("images") or []
+    if not images:
+        return text
+    from ..attachments import get_attachment_image_base64
+
+    blocks: list[dict[str, Any]] = []
+    if text:
+        blocks.append({"type": "text", "text": text})
+    for image in images:
+        image_id = str((image or {}).get("id") or "")
+        loaded = get_attachment_image_base64(image_id) if image_id else None
+        if loaded is None:
+            raise LLMError(
+                "تعذّر العثور على إحدى الصور المرفقة. ربما حُذفت قبل إرسال الطلب؛ "
+                "أعد رفع الصورة ثم حاول مرة أخرى."
+            )
+        mime_type, encoded = loaded
+        blocks.append(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:{mime_type};base64,{encoded}"},
+            }
+        )
+    return blocks
+
+
 def _to_langchain_messages(messages: list[dict[str, Any]]) -> list[Any]:
     converted: list[Any] = []
     for msg in messages:
@@ -58,7 +86,7 @@ def _to_langchain_messages(messages: list[dict[str, Any]]) -> list[Any]:
         if role == "system":
             converted.append(SystemMessage(content=msg.get("content", "")))
         elif role == "user":
-            converted.append(HumanMessage(content=msg.get("content", "")))
+            converted.append(HumanMessage(content=_user_content(msg)))
         elif role == "assistant":
             tool_calls = [
                 {"name": call["name"], "args": call.get("arguments") or {}, "id": call["id"]}
@@ -118,6 +146,24 @@ def _friendly_error(
         return LLMError(f"تعذّر الاتصال بخدمة «{provider_title}». تحقق من الاتصال بالإنترنت أو من عنوان الخدمة.")
     if any(key in lowered for key in ("404", "model_not_found", "does not exist", "not found")):
         return LLMError(f"النموذج المطلوب غير متاح لدى «{provider_title}». تحقق من اسم النموذج أو صلاحية الحساب.")
+    if any(token in lowered for token in ("image_url", "vision", "multimodal", "image input")) and any(
+        token in lowered
+        for token in (
+            "not support",
+            "unsupported",
+            "does not support",
+            "only supported",
+            "not allowed",
+            "unknown variant",
+            "invalid content",
+            "cannot process",
+        )
+    ):
+        return LLMError(
+            f"تعذّر على النموذج المختار لدى «{provider_title}» معالجة الصورة المرفقة. "
+            "قد لا يدعم هذا النموذج تحليل الصور (الرؤية) أو أن الصورة غير مقبولة لديه. "
+            "اختر نموذجاً يدعم الرؤية (Vision) مثل نماذج GPT أو Gemini أو Claude المتاحة عبر مزوّد يدعم الصور، ثم أعد الإرسال."
+        )
     if "context" in lowered and ("length" in lowered or "token" in lowered):
         return LLMError("المهمة أطول من سعة سياق النموذج. اختصر المهمة أو قلّل نافذة الذاكرة.")
     first_line = text.strip().splitlines()[0][:240] if text.strip() else "خطأ غير معروف"

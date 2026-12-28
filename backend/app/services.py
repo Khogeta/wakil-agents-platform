@@ -1,7 +1,7 @@
 """خدمات التطبيق: تنفيذ مهمة وكيل وحفظ نتيجتها في السجل واستئناف التنفيذ بعد الموافقة."""
 from __future__ import annotations
 
-from .attachments import prepare_task_with_attachments
+from .attachments import prepare_message_with_attachments
 from .repositories import (
     create_run,
     get_agent,
@@ -66,7 +66,7 @@ async def execute_and_record(
     agent = get_agent(agent_id)
     if agent is None:
         raise AgentNotFoundError()
-    user_content = prepare_task_with_attachments(task, attachment_ids)
+    user_content, images = prepare_message_with_attachments(task, attachment_ids)
     memory_runs = []
     if agent.memory_enabled and agent.memory_window > 0:
         memory_runs = get_recent_memory_runs(agent.id, agent.memory_window)
@@ -75,6 +75,7 @@ async def execute_and_record(
         task,
         memory_runs=memory_runs,
         user_content=user_content,
+        images=images,
     )
     return _record_result(agent, task, result)
 

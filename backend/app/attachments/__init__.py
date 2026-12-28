@@ -1,4 +1,4 @@
-"""مرفقات المحادثة: استخراج النص من الملفات المرفوعة وربطها بالمهام."""
+"""مرفقات المحادثة: استخراج النص من الملفات وحفظ الصور وإرسالها للنماذج."""
 from .errors import AttachmentError
 from .extractor import MAX_ATTACHMENT_CHARS, ExtractedAttachment, extract_attachment
 from .service import (
@@ -8,7 +8,10 @@ from .service import (
     delete_attachment,
     get_attachment,
     get_attachment_content,
+    get_attachment_image,
+    get_attachment_image_base64,
     ingest_attachment,
+    prepare_message_with_attachments,
     prepare_task_with_attachments,
 )
 
@@ -23,6 +26,9 @@ __all__ = [
     "extract_attachment",
     "get_attachment",
     "get_attachment_content",
+    "get_attachment_image",
+    "get_attachment_image_base64",
     "ingest_attachment",
+    "prepare_message_with_attachments",
     "prepare_task_with_attachments",
 ]

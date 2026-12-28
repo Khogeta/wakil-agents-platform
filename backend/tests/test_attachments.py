@@ -76,6 +76,49 @@ def make_pdf(pages: list[list[str]]) -> bytes:
     return bytes(out)
 
 
+def make_png(width: int = 320, height: int = 200) -> bytes:
+    ihdr = width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00"
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + len(ihdr).to_bytes(4, "big")
+        + b"IHDR"
+        + ihdr
+        + b"\x00\x00\x00\x00"
+    )
+
+
+def make_jpeg(width: int = 640, height: int = 480) -> bytes:
+    sof = (
+        b"\xff\xc0"
+        + (11).to_bytes(2, "big")
+        + b"\x08"
+        + height.to_bytes(2, "big")
+        + width.to_bytes(2, "big")
+        + b"\x01\x01\x11\x00"
+    )
+    return b"\xff\xd8" + sof + b"\xff\xd9"
+
+
+def make_gif(width: int = 120, height: int = 80) -> bytes:
+    return b"GIF89a" + width.to_bytes(2, "little") + height.to_bytes(2, "little") + b"\x00\x00\x00"
+
+
+def make_webp(width: int = 800, height: int = 600) -> bytes:
+    payload = (
+        b"\x00\x00\x00\x00"
+        + (width - 1).to_bytes(3, "little")
+        + (height - 1).to_bytes(3, "little")
+    )
+    return (
+        b"RIFF"
+        + (4 + 8 + len(payload)).to_bytes(4, "little")
+        + b"WEBP"
+        + b"VP8X"
+        + len(payload).to_bytes(4, "little")
+        + payload
+    )
+
+
 def zip_bytes(files: dict[str, str | bytes]) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -272,9 +315,37 @@ def test_extract_pdf_docx_xlsx_pptx_odt_and_rtf():
     assert "Arial" not in rtf.text
 
 
+def test_extract_images_reads_signatures_and_dimensions():
+    png = extract_attachment("photo.png", make_png())
+    assert png.kind == "image"
+    assert png.text == "" and png.char_count == 0
+    assert png.mime_type == "image/png"
+    assert (png.width, png.height) == (320, 200)
+    assert png.image_data == make_png()
+
+    jpeg = extract_attachment("scan.jpg", make_jpeg())
+    assert jpeg.kind == "image" and jpeg.mime_type == "image/jpeg"
+    assert (jpeg.width, jpeg.height) == (640, 480)
+
+    gif = extract_attachment("chart.gif", make_gif())
+    assert gif.kind == "image" and gif.mime_type == "image/gif"
+    assert (gif.width, gif.height) == (120, 80)
+
+    webp = extract_attachment("screen.webp", make_webp())
+    assert webp.kind == "image" and webp.mime_type == "image/webp"
+    assert (webp.width, webp.height) == (800, 600)
+
+    # صورة بامتداد غير معتاد تُكتشف من توقيعها الثنائي.
+    renamed = extract_attachment("upload.bin", make_png(64, 32))
+    assert renamed.kind == "image" and (renamed.width, renamed.height) == (64, 32)
+
+
 def test_extract_rejects_unsupported_empty_and_oversized_inputs():
     cases = [
         ("photo.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20),
+        ("legacy.bmp", b"BM" + b"0" * 30),
+        ("old.tiff", b"II*\x00" + b"0" * 30),
+        ("phone.heic", b"\x00\x00\x00\x18ftypheic" + b"0" * 30),
         ("archive.zip", b"PK\x03\x04dummy"),
         ("legacy.doc", b"dummy"),
         ("program.exe", b"MZ\x90\x00"),
@@ -386,9 +457,13 @@ def test_upload_api_rejects_empty_unsupported_and_oversized(
     assert empty.status_code == 400
     assert "فارغ" in empty.json()["detail"]
 
-    image = upload(client, "photo.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20)
-    assert image.status_code == 400
-    assert "الصور" in image.json()["detail"]
+    broken_image = upload(client, "photo.png", b"\x89PNG\r\n\x1a\n" + b"0" * 20)
+    assert broken_image.status_code == 400
+    assert "PNG" in broken_image.json()["detail"]
+
+    bmp = upload(client, "legacy.bmp", b"BM" + b"0" * 30)
+    assert bmp.status_code == 400
+    assert "PNG" in bmp.json()["detail"]
 
     archive = upload(client, "files.zip", b"PK\x03\x04dummy")
     assert archive.status_code == 400
@@ -583,3 +658,292 @@ def test_attachment_pipeline_keeps_working_through_approval_resume(attachment_cl
     )
     assert "خطة المشروع: إطلاق النسخة الأولى في أبريل." in resumed_user_message["content"]
     assert "<attachments>" in resumed_user_message["content"]
+
+
+# ------------------------------ الصور المرفقة ------------------------------
+
+
+def test_ingest_image_stores_original_bytes_and_dimensions(ready_db):
+    from backend.app.attachments import get_attachment_image, get_attachment_image_base64
+
+    raw = make_png(400, 300)
+    attachment = ingest_attachment("لقطة الشاشة.png", raw, "image/png")
+    assert attachment.kind == "image"
+    assert attachment.mime_type == "image/png"
+    assert attachment.size_bytes == len(raw)
+    assert attachment.char_count == 0
+    assert attachment.truncated is False
+    assert (attachment.width, attachment.height) == (400, 300)
+
+    loaded = get_attachment_image(attachment.id)
+    assert loaded is not None
+    metadata, stored = loaded
+    assert metadata.filename == "لقطة الشاشة.png"
+    assert stored == raw
+
+    encoded = get_attachment_image_base64(attachment.id)
+    assert encoded is not None
+    mime, payload = encoded
+    assert mime == "image/png"
+    import base64
+
+    assert base64.b64decode(payload) == raw
+
+    text_attachment = ingest_attachment("notes.txt", "نص".encode("utf-8"))
+    assert get_attachment_image(text_attachment.id) is None
+    assert get_attachment_image_base64(text_attachment.id) is None
+    assert get_attachment_image("att_missing") is None
+
+
+def test_prepare_message_injects_image_metadata_and_returns_image_refs(ready_db):
+    from backend.app.attachments import prepare_message_with_attachments
+
+    image = ingest_attachment("whiteboard.jpg", make_jpeg(1024, 768), "image/jpeg")
+    text = ingest_attachment("notes.txt", "العنوان: خطة الربع الثالث".encode("utf-8"))
+    content, images = prepare_message_with_attachments("اقرأ اللوحة مع الملاحظات", [image.id, text.id])
+    assert images == [
+        {"id": image.id, "filename": "whiteboard.jpg", "mime_type": "image/jpeg"}
+    ]
+    assert f'name="whiteboard.jpg" type="image" mime="image/jpeg" width="1024" height="768"' in content
+    assert "1024×768" in content
+    assert "العنوان: خطة الربع الثالث" in content
+    assert content.endswith("المهمة المطلوبة من المستخدم:\nاقرأ اللوحة مع الملاحظات")
+
+    only_text = ingest_attachment("only.md", b"# markdown")
+    _, no_images = prepare_message_with_attachments("سؤال", [only_text.id])
+    assert no_images == []
+
+    _, empty_images = prepare_message_with_attachments("سؤال", None)
+    assert empty_images == []
+
+
+def test_image_upload_api_serves_image_and_run_explains_demo_limits(client):
+    png = make_png(320, 240)
+    uploaded = upload(client, "dashboard.png", png, "image/png")
+    assert uploaded.status_code == 201, uploaded.text
+    attachment = uploaded.json()
+    assert attachment["kind"] == "image"
+    assert attachment["mime_type"] == "image/png"
+    assert (attachment["width"], attachment["height"]) == (320, 240)
+    assert attachment["size_bytes"] == len(png)
+
+    fetched = client.get(f"/api/attachments/{attachment['id']}/image")
+    assert fetched.status_code == 200
+    assert fetched.headers["content-type"] == "image/png"
+    assert fetched.content == png
+    assert client.get("/api/attachments/att_missing/image").status_code == 404
+
+    text = upload(client, "notes.txt", "نص".encode("utf-8")).json()
+    assert client.get(f"/api/attachments/{text['id']}/image").status_code == 404
+
+    agent = make_agent(client)
+    response = client.post(
+        "/api/runs",
+        json={
+            "agent_id": agent["id"],
+            "task": "ماذا يظهر في الصورة؟",
+            "attachment_ids": [attachment["id"]],
+        },
+    )
+    assert response.status_code == 201, response.text
+    run = response.json()
+    assert run["status"] == "completed"
+    assert run["final_output"].startswith("### تحليل المرفقات")
+    assert "dashboard.png" in run["final_output"]
+    assert "320×240" in run["final_output"]
+    assert "الرؤية" in run["final_output"]
+
+
+def test_run_with_image_only_and_no_task_uses_default_task(client):
+    agent = make_agent(client)
+    attachment = upload(client, "logo.webp", make_webp(256, 256), "image/webp").json()
+    response = client.post(
+        "/api/runs",
+        json={"agent_id": agent["id"], "attachment_ids": [attachment["id"]]},
+    )
+    assert response.status_code == 201, response.text
+    run = response.json()
+    assert run["status"] == "completed"
+    assert run["task"] == "لخّص الملفات المرفقة وحلّل محتواها."
+    assert "logo.webp" in run["final_output"]
+    assert "image/webp" in run["final_output"]
+
+
+def test_normalize_image_filename_and_reject_corrupt_image(client):
+    nested = upload(client, "folder/sub/logo.png", make_png(64, 64), "image/png")
+    assert nested.status_code == 201, nested.text
+    assert nested.json()["filename"] == "logo.png"
+
+    # الصورة التالفة أو الناقصة لا تُقبل.
+    truncated = upload(client, "short.jpg", b"\xff\xd8\xff\xe0")
+    assert truncated.status_code == 400
+    assert "PNG" in truncated.json()["detail"]
+
+
+def test_init_db_upgrades_legacy_attachments_table(isolated_env):
+    import sqlite3
+
+    from backend.app.attachments import get_attachment_image
+    from backend.app.config import get_settings
+    from backend.app.db import init_db
+
+    settings = get_settings()
+    settings.db_path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(settings.db_path)
+    conn.execute(
+        """
+        CREATE TABLE attachments (
+            id TEXT PRIMARY KEY,
+            filename TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            mime_type TEXT NOT NULL DEFAULT '',
+            size_bytes INTEGER NOT NULL DEFAULT 0,
+            char_count INTEGER NOT NULL DEFAULT 0,
+            truncated INTEGER NOT NULL DEFAULT 0,
+            content TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        "INSERT INTO attachments (id, filename, kind, mime_type, size_bytes, char_count, truncated, content, created_at) "
+        "VALUES ('att_old', 'old.txt', 'text', 'text/plain', 3, 3, 0, 'قديم', '2026-01-01T00:00:00.000Z')"
+    )
+    conn.commit()
+    conn.close()
+
+    init_db()
+
+    with sqlite3.connect(settings.db_path) as check:
+        columns = {row[1] for row in check.execute("PRAGMA table_info(attachments)").fetchall()}
+    assert {"image_data", "width", "height"} <= columns
+
+    from backend.app.attachments import get_attachment_content
+
+    old = get_attachment_content("att_old")
+    assert old is not None and old[1] == "قديم"
+
+    image = ingest_attachment("photo.png", make_png(40, 30), "image/png")
+    assert (image.width, image.height) == (40, 30)
+    assert get_attachment_image(image.id) is not None
+
+
+def test_langchain_messages_encode_images_as_data_urls(ready_db):
+    from langchain_core.messages import HumanMessage
+
+    from backend.app.runtime.openai_adapter import _to_langchain_messages
+    from backend.app.runtime.providers import LLMError
+
+    raw = make_png(8, 8)
+    image = ingest_attachment("tiny.png", raw, "image/png")
+    converted = _to_langchain_messages(
+        [
+            {"role": "system", "content": "نظام"},
+            {
+                "role": "user",
+                "content": "صف الصورة",
+                "images": [{"id": image.id, "filename": "tiny.png", "mime_type": "image/png"}],
+            },
+        ]
+    )
+    assert isinstance(converted[1], HumanMessage)
+    blocks = converted[1].content
+    assert isinstance(blocks, list)
+    assert blocks[0] == {"type": "text", "text": "صف الصورة"}
+    assert blocks[1]["type"] == "image_url"
+    data_url = blocks[1]["image_url"]["url"]
+    assert data_url.startswith("data:image/png;base64,")
+    import base64
+
+    assert base64.b64decode(data_url.split(",", 1)[1]) == raw
+
+    with pytest.raises(LLMError) as exc_info:
+        _to_langchain_messages(
+            [{"role": "user", "content": "صف", "images": [{"id": "att_missing"}]}]
+        )
+    assert "الصور المرفقة" in exc_info.value.message
+
+
+def test_plain_text_message_without_images_stays_string(ready_db):
+    from backend.app.runtime.openai_adapter import _to_langchain_messages
+
+    converted = _to_langchain_messages([{"role": "user", "content": "نص عادي"}])
+    assert converted[0].content == "نص عادي"
+
+
+def test_vision_unsupported_error_is_explained_in_arabic():
+    from backend.app.runtime.openai_adapter import _friendly_error
+
+    error = _friendly_error(
+        RuntimeError(
+            "Error code: 400 - {'error': {'message': 'Invalid content type. image_url is only supported by certain models.'}}"
+        ),
+        "ديمو",
+    )
+    assert "الرؤية" in error.message
+    assert "الصورة" in error.message
+
+    error_en = _friendly_error(
+        RuntimeError("unknown variant `image_url`, expected `text`"),
+        "Ollama",
+        is_local=True,
+    )
+    assert "الرؤية" in error_en.message
+
+
+def test_image_and_text_attachments_survive_approval_resume(attachment_client, monkeypatch):
+    client, files_dir = attachment_client
+    agent = make_agent(client, name="وكيل تحليل الصور", tools=["file_create"])
+    image = upload(client, "chart.png", make_png(500, 300), "image/png").json()
+    text = upload(client, "notes.txt", "الملاحظة: النمو في الربع الثاني.".encode("utf-8")).json()
+
+    class ScriptedAdapter:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        async def complete(self, messages, tools):
+            from backend.app.runtime.providers import LLMResponse, ToolCall
+
+            self.calls.append({"messages": copy.deepcopy(messages)})
+            if len(self.calls) == 1:
+                return LLMResponse(
+                    content="",
+                    tool_calls=[
+                        ToolCall(
+                            id="call_img",
+                            name="file_create",
+                            arguments={"path": "chart_summary.md", "content": "# ملخص المخطط"},
+                        )
+                    ],
+                )
+            return LLMResponse(content="تم بعد الموافقة.")
+
+    adapter = ScriptedAdapter()
+    from backend.app.runtime import graph
+
+    monkeypatch.setattr(graph, "get_adapter", lambda provider, model, limit=0: adapter)
+
+    paused = client.post(
+        "/api/runs",
+        json={
+            "agent_id": agent["id"],
+            "task": "أنشئ ملخصاً من الصورة والملاحظات",
+            "attachment_ids": [image["id"], text["id"]],
+        },
+    )
+    assert paused.status_code == 201, paused.text
+    paused_run = paused.json()
+    assert paused_run["status"] == "awaiting_approval"
+    assert adapter.calls[0]["messages"][1]["images"][0]["id"] == image["id"]
+
+    approved = client.post(
+        f"/api/runs/{paused_run['id']}/approval",
+        json={"decision": "approve"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "completed"
+    assert (files_dir / "chart_summary.md").read_text(encoding="utf-8") == "# ملخص المخطط"
+    resumed = adapter.calls[1]["messages"][1]
+    assert resumed["images"][0]["id"] == image["id"]
+    assert "الملاحظة: النمو في الربع الثاني." in resumed["content"]
+    assert "chart.png" in resumed["content"]
