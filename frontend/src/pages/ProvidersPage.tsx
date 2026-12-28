@@ -47,9 +47,19 @@ function outputLimitSummary(provider: Provider): string {
 function providerTone(provider: Provider): AgentColor {
   if (provider.id === "ollama") return "lime";
   if (provider.id === "openai") return "sky";
+  if (provider.id === "anthropic") return "rose";
   if (provider.id === "deepseek") return "violet";
   if (provider.id === "grok") return "amber";
   return "teal";
+}
+
+function customModelPlaceholder(provider: Provider): string {
+  if (provider.id === "anthropic") return "claude-opus-5.5\nclaude-sonnet-5.5";
+  if (provider.id === "openai") return "gpt-6.3-astra\ngpt-6.2-sol";
+  if (provider.id === "deepseek") return "deepseek-flash\ndeepseek-v4-pro";
+  if (provider.id === "grok") return "grok-4.7\ngrok-4.6";
+  if (provider.id === "openrouter") return "anthropic/claude-opus-5.5\nopenai/gpt-6.3-astra";
+  return "gpt-6.3-astra\nopenai/gpt-6.2-sol";
 }
 
 const MAX_CUSTOM_MODELS = 64;
@@ -72,6 +82,7 @@ function parseModels(raw: string): string[] {
 function providerIcon(provider: Provider) {
   if (provider.is_demo) return Sparkles;
   if (provider.id === "ollama") return Server;
+  if (provider.id === "anthropic") return Bot;
   return Cloud;
 }
 
@@ -395,7 +406,11 @@ function ProviderCard({
                   setTestResult(null);
                 }}
                 placeholder={
-                  provider.configured ? "أدخل مفتاحاً جديداً للاستبدال" : "ألصق المفتاح هنا"
+                  provider.configured
+                    ? "أدخل مفتاحاً جديداً للاستبدال"
+                    : provider.id === "anthropic"
+                      ? "sk-ant-..."
+                      : "ألصق المفتاح هنا"
                 }
                 autoComplete="off"
                 spellCheck={false}
@@ -443,7 +458,11 @@ function ProviderCard({
         )}
         <div className="field">
           <label htmlFor={`provider-models-${provider.id}`}>
-            {isLocal ? "نماذج إضافية منزّلة على جهازك" : "أسماء نماذج مخصصة (اختياري)"}
+            {isLocal
+              ? "نماذج إضافية منزّلة على جهازك"
+              : provider.id === "anthropic"
+                ? "أسماء نماذج Claude مخصصة (اختياري)"
+                : "أسماء نماذج مخصصة (اختياري)"}
           </label>
           <textarea
             id={`provider-models-${provider.id}`}
@@ -456,7 +475,9 @@ function ProviderCard({
               setError("");
               setTestResult(null);
             }}
-            placeholder={isLocal ? "qwen2.5:14b\nllama3.2:latest" : "gpt-6.3-astra\nopenai/gpt-6.2-sol"}
+            placeholder={
+              isLocal ? "qwen2.5:14b\nllama3.2:latest" : customModelPlaceholder(provider)
+            }
             spellCheck={false}
             disabled={saving || removing}
           />

@@ -8,6 +8,9 @@ from urllib.parse import urlsplit, urlunsplit
 from .token_policy import output_limits_for
 
 # أسماء النماذج لدى المزوّدين قد تتضمن نقاطاً وشرطات وشرطات مائلة ونقطتين ورموزاً مثل @ و+.
+# إصدار Anthropic Messages API المطلوب في ترويسة كل طلب.
+ANTHROPIC_VERSION = "2023-06-01"
+
 MODEL_NAME_MAX_LENGTH = 120
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@+\-]{0,119}$")
 
@@ -149,6 +152,27 @@ PROVIDERS: dict[str, ProviderSpec] = {
         supports_custom_models=True,
         key_hint_ar="أدخل مفتاح OpenAI من صفحة «المزوّدون» داخل التطبيق. (المتغير الاختياري للخادم: OPENAI_API_KEY)",
         notes_ar="يتطلب مفتاح واجهة برمجية (API Key) واتصالاً بالإنترنت. يمكن استخدام أي اسم نموذج يدعمه حسابك.",
+    ),
+    "anthropic": ProviderSpec(
+        id="anthropic",
+        title_ar="أنثروبيك (Claude)",
+        description_ar=(
+            "مزوّد نماذج Claude من Anthropic عبر واجهة Anthropic Messages API الرسمية، "
+            "ومنها Claude Opus وClaude Sonnet وClaude Haiku."
+        ),
+        models=("claude-opus-5.5", "claude-sonnet-5.5", "claude-haiku-5.5"),
+        requires_key=True,
+        api_key_attr="anthropic_api_key",
+        base_url="https://api.anthropic.com/v1",
+        supports_custom_models=True,
+        key_hint_ar=(
+            "أدخل مفتاح Anthropic API من صفحة «المزوّدون» داخل التطبيق. "
+            "(المتغير الاختياري للخادم: ANTHROPIC_API_KEY)"
+        ),
+        notes_ar=(
+            "يتطلب مفتاح Anthropic API واتصالاً بالإنترنت. يمكن استخدام أي اسم نموذج Claude "
+            "يدعمه حسابك، ويُرسل الطلب عبر Anthropic Messages API الرسمية."
+        ),
     ),
     "deepseek": ProviderSpec(
         id="deepseek",
@@ -343,6 +367,7 @@ def get_provider(provider_id: str) -> ProviderSpec:
 
 def get_adapter(provider_id: str, model: str, max_output_tokens: int = 0):
     """يُنشئ المحوّل المناسب؛ يمكن تمرير سقف إخراج مخصّص من إعدادات الوكيل."""
+    from .anthropic_adapter import AnthropicAdapter
     from .demo_model import DemoAdapter
     from .openai_adapter import OpenAICompatibleAdapter
 
@@ -359,4 +384,6 @@ def get_adapter(provider_id: str, model: str, max_output_tokens: int = 0):
             f"اسم النموذج «{model}» غير صالح لدى المزوّد «{spec.title_ar}». "
             "أدخل اسم النموذج كما يقدّمه المزوّد دون مسافات."
         )
+    if spec.id == "anthropic":
+        return AnthropicAdapter(spec, model, max_output_tokens=max_output_tokens)
     return OpenAICompatibleAdapter(spec, model, max_output_tokens=max_output_tokens)

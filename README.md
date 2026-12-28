@@ -2,7 +2,7 @@
 
 **وكيل** منصة عربية بالكامل (واجهةً وتجربةً ورسائلَ خطأ) لإنشاء وكلاء ذكاء اصطناعي متخصصين، وتزويدهم بتعليمات وأدوات ومهارات، ثم تشغيلهم على مهام حقيقية وتتبّع أثر كل خطوة.
 
-> جرّب المنصة كاملة **بلا أي مفاتيح خارجية** عبر المحاكي التجريبي المحلي الذي يستدعي الأدوات فعلياً ويصوغ الإجابة من نتائجها. ولربط نموذج حقيقي أدخل مفتاح OpenAI أو DeepSeek أو Grok أو OpenRouter، أو اضبط عنوان Ollama / LM Studio، من صفحة **«المزوّدون»** داخل التطبيق مباشرة.
+> جرّب المنصة كاملة **بلا أي مفاتيح خارجية** عبر المحاكي التجريبي المحلي الذي يستدعي الأدوات فعلياً ويصوغ الإجابة من نتائجها. ولربط نموذج حقيقي أدخل مفتاح OpenAI أو Anthropic (Claude) أو DeepSeek أو Grok أو OpenRouter، أو اضبط عنوان Ollama / LM Studio، من صفحة **«المزوّدون»** داخل التطبيق مباشرة.
 
 ## لقطات من الواجهة
 
@@ -37,7 +37,7 @@
 
 - **محرّك تنفيذ LangGraph**: تفكير النموذج ← تنفيذ الأدوات عند الطلب ← إجابة نهائية، مع حدّ أقصى للخطوات (`max_steps`).
 - **إدارة كاملة للوكلاء**: إنشاء وتعديل وحذف، مع المزوّد والنموذج والتعليمات والأدوات والمهارات والذاكرة واللون والأيقونة.
-- **مزوّدون متعددون**: المحاكي التجريبي الجاهز دائماً، وسحابيون OpenAI وDeepSeek وGrok وOpenRouter، ومحليون Ollama / LM Studio. المفاتيح تُدار من التطبيق وتُحفظ محلياً ومقنّعة (آخر 4 أحرف فقط).
+- **مزوّدون متعددون**: المحاكي التجريبي الجاهز دائماً، وسحابيون OpenAI وAnthropic (Claude) وDeepSeek وGrok وOpenRouter، ومحليون Ollama / LM Studio. المفاتيح تُدار من التطبيق وتُحفظ محلياً ومقنّعة (آخر 4 أحرف فقط).
 - **ست أدوات أصلية**: `calculator`، `database_lookup`، `file_reader`، `file_create`، `file_edit`، `document_search` بمخططات JSON Schema وضوابط صلاحيات؛ وأداتا إنشاء الملفات وتعديلها تتطلبان موافقة بشرية صريحة.
 - **تكاملات خارجية (MCP و REST)**: اكتشاف أدوات MCP تلقائياً عبر Streamable HTTP، وواجهات REST بمخطط مدخلات، مع **OAuth في المتصفح** (تسجيل تلقائي DCR أو Client ID/Secret يدوي) وموافقة بشرية للعمليات الحساسة.
 - **مستندات وذاكرة استرجاع**: رفع PDF وCSV وفهرسة دلالية محلية (`wakil-hash-384-v1`) واسترجاع بمراجع `[n]` وقائمة «المصادر».
@@ -54,7 +54,7 @@
 ```text
 الواجهة (React + Vite، RTL) ──/api/*──▶ الخادم (FastAPI)
                                          ├─ محرّك LangGraph: reason ⇄ act → END
-                                         ├─ محوّلات النماذج: demo | openai | deepseek | grok | openrouter | ollama
+                                         ├─ محوّلات النماذج: demo | openai | anthropic | deepseek | grok | openrouter | ollama
                                          ├─ الأدوات الأصلية + أدوات MCP/REST
                                          ├─ المستندات: PDF/CSV → تقطيع → تضمينات محلية → SQLite
                                          ├─ المهارات: backend/data/skills/*.json + فحص الأدوات المطلوبة
@@ -63,7 +63,7 @@
                                          └─ التخزين: wakil.db (الوكلاء + التنفيذات + المستندات + المرفقات + المراقبة + التدفقات والتقييم) · business.db
 ```
 
-- **المسار الحقيقي**: `langchain-openai` (`ChatOpenAI`) مع عناوين متوافقة مع OpenAI وإرسال تعريفات الأدوات بصيغة Tool Calling القياسية.
+- **المسار الحقيقي**: `langchain-openai` (`ChatOpenAI`) مع عناوين متوافقة مع OpenAI وإرسال تعريفات الأدوات بصيغة Tool Calling القياسية. أما **Claude** فيُستدعى مباشرة عبر **Anthropic Messages API** الرسمية (`/v1/messages`) باستخدام `httpx` نفسه، مع الأدوات المهيكلة (`tool_use` / `tool_result`) والصور والرموز والتكلفة دون مكتبة إضافية.
 - **المحاكي التجريبي** (`provider=demo`): بديل محلي حتمي يعمل دون اتصال، يفهم المهام العربية الشائعة ويستدعي الأدوات المفعّلة ثم يصوغ الإجابة من نتائجها.
 
 ## التشغيل السريع
@@ -142,6 +142,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | `WAKIL_SEED_DEMO` | زرع الوكلاء النموذجيين عند أول تشغيل | `true` |
 | `WAKIL_SEED_DEMO_RUNS` | تشغيل التنفيذات التجريبية الأربعة عند أول تشغيل | `true` |
 | `OPENAI_API_KEY` | مفتاح OpenAI احتياطي (أو `WAKIL_OPENAI_API_KEY`) | غير مضبوط |
+| `ANTHROPIC_API_KEY` | مفتاح Anthropic (Claude) احتياطي (أو `WAKIL_ANTHROPIC_API_KEY`) | غير مضبوط |
 | `DEEPSEEK_API_KEY` | مفتاح DeepSeek احتياطي (أو `WAKIL_DEEPSEEK_API_KEY`) | غير مضبوط |
 | `XAI_API_KEY` أو `GROK_API_KEY` | مفتاح Grok احتياطي (أو `WAKIL_XAI_API_KEY` / `WAKIL_GROK_API_KEY`) | غير مضبوط |
 | `OPENROUTER_API_KEY` | مفتاح OpenRouter احتياطي (أو `WAKIL_OPENROUTER_API_KEY`) | غير مضبوط |
@@ -163,12 +164,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | --- | --- | --- | --- |
 | المحاكي التجريبي | `demo` | `demo-agent` | لا |
 | OpenAI | `openai` | `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6-luna` + مخصص | نعم (التطبيق أو `OPENAI_API_KEY`) |
+| Anthropic (Claude) | `anthropic` | `claude-opus-5.5`, `claude-sonnet-5.5`, `claude-haiku-5.5` + مخصص | نعم (التطبيق أو `ANTHROPIC_API_KEY`) |
 | DeepSeek | `deepseek` | `deepseek-flash`, `deepseek-v4-pro` + مخصص | نعم (التطبيق أو `DEEPSEEK_API_KEY`) |
 | Grok | `grok` | `grok-4.7`, `grok-4.6`, `grok-4.5`, `grok-4.3` + مخصص | نعم (التطبيق أو `XAI_API_KEY` / `GROK_API_KEY`) |
 | OpenRouter | `openrouter` | `openai/gpt-6.3-astra`, `anthropic/claude-opus-5.5`, `google/gemini-4-neon` + مخصص | نعم (التطبيق أو `OPENROUTER_API_KEY`) |
 | Ollama / LM Studio | `ollama` | `llama3.2`, `qwen2.5:7b`, `mistral` + مخصص | لا |
 
-المزوّد السحابي غير المهيَّأ يظهر معطّلاً في نموذج الوكيل مع تلميح عربي ورابط لصفحة «المزوّدون». المفاتيح المحفوظة في التطبيق محلية في SQLite وليست مشفّرة على القرص، لكنها لا تُعاد كاملة إلى المتصفح (آخر 4 أحرف فقط).
+المزوّد السحابي غير المهيَّأ يظهر معطّلاً في نموذج الوكيل مع تلميح عربي ورابط لصفحة «المزوّدون». المفاتيح المحفوظة في التطبيق محلية في SQLite وليست مشفّرة على القرص، لكنها لا تُعاد كاملة إلى المتصفح (آخر 4 أحرف فقط). مزوّد **Anthropic (Claude)** يستخدم ترويسات `x-api-key` و`anthropic-version` ويتحقق من الاتصال عبر `/v1/models`، ويدعم الأدوات والصور ورموز الاستخدام والتكلفة التقديرية.
 
 ### استخدام نموذج حقيقي
 
@@ -445,7 +447,7 @@ Content-Type: application/json
 │   │   ├── seed.py              # الوكلاء والتنفيذات التجريبية وتدفق ومجموعة تقييم جاهزين
 │   │   ├── business_data.py     # قاعدة بيانات الأعمال التجريبية
 │   │   ├── api/                 # agents · runs · catalog · skills · integrations · providers · documents · attachments · monitoring · workflows · evaluations
-│   │   ├── runtime/             # graph · demo_model · providers · provider_probe · openai_adapter · prompts · pricing · token_policy
+│   │   ├── runtime/             # graph · demo_model · providers · provider_probe · openai_adapter · anthropic_adapter · prompts · pricing · token_policy
 │   │   ├── integrations/        # store · clients (MCP/REST) · oauth · service
 │   │   ├── skills/              # loader.py
 │   │   ├── documents/           # parser · chunking · embeddings · service
@@ -498,7 +500,7 @@ Content-Type: application/json
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-تغطي **225 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
+تغطي **230 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
 
 - `test_tools.py` — الأدوات الأصلية الست وصلاحياتها وحدودها وتقليم مخرجاتها.
 - `test_file_tools.py` — أمان `file_create`/`file_edit` والنسخ الاحتياطية والموافقة والاستئناف.
@@ -507,6 +509,7 @@ Content-Type: application/json
 - `test_api.py` — دورة حياة الوكلاء والتنفيذ الفعلي والإحصاءات ومسار التخزين.
 - `test_skills.py` — التحميل الديناميكي وفحص الصلاحيات وحقن المنهجية في التعليمات.
 - `test_providers.py` — حفظ المفاتيح والعناوين والنماذج المخصصة، الاختبار، سياسات السقوف، والمهلات.
+- `test_anthropic.py` — مزوّد Claude: الكتالوج والمفتاح وبيئة الخادم، فحص الاتصال بترويسات Anthropic، استدعاء الأدوات والرؤية والتحويل إلى Messages API، الرموز والتكلفة، والأخطاء وسقوف الإخراج.
 - `test_integrations.py` — تكاملات MCP/REST والتحقق والمصادقة والموافقة والاستئناف.
 - `test_oauth.py` — اكتشاف OAuth وDCR وPKCE والتجديد والفصل وعدم كشف الأسرار.
 - `test_monitoring.py` — تقييمات الجودة، لوحة المراقبة والتجميع حسب الوكيل والمزوّد والأداة، اللقطات الدورية ونوافذها الزمنية، إعدادات Langfuse وقناع السر، الاختبار والتصدير وإعادة المحاولة والتصدير التلقائي، وترقية قواعد البيانات القديمة.

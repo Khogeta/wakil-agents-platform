@@ -60,7 +60,7 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     response = client.get("/api/providers")
     assert response.status_code == 200
     providers = {item["id"]: item for item in response.json()}
-    assert set(providers) == {"demo", "openai", "deepseek", "grok", "openrouter", "ollama"}
+    assert set(providers) == {"demo", "openai", "anthropic", "deepseek", "grok", "openrouter", "ollama"}
 
     demo = providers["demo"]
     assert demo["configured"] is True
@@ -76,6 +76,14 @@ def test_providers_catalog_exposes_demo_and_cloud_options(client):
     assert openai["suggested_models"] == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna"]
     assert "gpt-6.3-astra" in openai["models"]
     assert "OPENAI_API_KEY" in openai["key_hint_ar"]
+
+    anthropic = providers["anthropic"]
+    assert anthropic["configured"] is False
+    assert anthropic["requires_key"] is True
+    assert anthropic["supports_custom_models"] is True
+    assert anthropic["base_url"] == "https://api.anthropic.com/v1"
+    assert "claude-sonnet-5.5" in anthropic["models"]
+    assert "ANTHROPIC_API_KEY" in anthropic["key_hint_ar"]
 
     ollama = providers["ollama"]
     assert ollama["configured"] is True

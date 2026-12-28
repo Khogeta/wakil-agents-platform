@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     openai_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("OPENAI_API_KEY", "WAKIL_OPENAI_API_KEY")
     )
+    anthropic_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ANTHROPIC_API_KEY", "WAKIL_ANTHROPIC_API_KEY"),
+    )
     openrouter_api_key: str | None = Field(
         default=None, validation_alias=AliasChoices("OPENROUTER_API_KEY", "WAKIL_OPENROUTER_API_KEY")
     )

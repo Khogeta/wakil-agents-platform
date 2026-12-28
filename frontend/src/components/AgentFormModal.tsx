@@ -618,7 +618,11 @@ export function AgentFormModal({
                   list="agent-model-suggestions"
                   value={form.model}
                   onChange={(event) => set("model", event.target.value)}
-                  placeholder={selectedProvider?.is_demo ? "demo-agent" : "gpt-6.3-astra"}
+                  placeholder={
+                    selectedProvider?.is_demo
+                      ? "demo-agent"
+                      : selectedProvider?.models[0] ?? "gpt-6.3-astra"
+                  }
                   maxLength={120}
                   autoComplete="off"
                   spellCheck={false}

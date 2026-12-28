@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from .providers import PROVIDERS, resolve_provider
+from .providers import ANTHROPIC_VERSION, PROVIDERS, resolve_provider
 
 
 class ProviderProbeError(Exception):
@@ -79,7 +79,10 @@ def probe_provider(provider_id: str) -> ProbeResult:
 
     url = _probe_url(spec.id, base_url)
     headers = {"Accept": "application/json"}
-    if resolved.api_key:
+    if spec.id == "anthropic":
+        headers["x-api-key"] = str(resolved.api_key or "")
+        headers["anthropic-version"] = ANTHROPIC_VERSION
+    elif resolved.api_key:
         headers["Authorization"] = f"Bearer {resolved.api_key}"
     elif spec.id == "ollama":
         headers["Authorization"] = "Bearer ollama"

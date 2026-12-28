@@ -133,6 +133,8 @@ def _friendly_error(
         )
     if any(key in lowered for key in ("429", "rate limit", "rate_limit", "quota", "insufficient")):
         return LLMError(f"المزوّد «{provider_title}» رفض الطلب بسبب تجاوز الحد أو نفاد الرصيد. حاول لاحقاً أو تحقق من خطتك.")
+    if any(key in lowered for key in ("overloaded", "529", "service unavailable", "503")):
+        return LLMError(f"مزوّد «{provider_title}» مشغول حالياً ولم يتمكن من إكمال الطلب. حاول مرة أخرى بعد قليل.")
     if any(key in lowered for key in ("timeout", "timed out")):
         if is_local:
             waited = f" بعد {timeout_seconds} ثانية" if timeout_seconds else ""
