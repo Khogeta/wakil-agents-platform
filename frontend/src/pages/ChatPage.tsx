@@ -56,6 +56,8 @@ interface ChatPageProps {
   onOpenSidebar: () => void;
   onNewChat: () => void;
   onRunFinished: () => void | Promise<void>;
+  /** تُبقي المحادثة محمّلة أثناء التنقل بين صفحات التطبيق حتى لا ينقطع تنفيذ المهمة الجارية. */
+  hidden?: boolean;
 }
 
 interface ChatItem {
@@ -314,6 +316,7 @@ export function ChatPage({
   onOpenSidebar,
   onNewChat,
   onRunFinished,
+  hidden = false,
 }: ChatPageProps) {
   const [messages, setMessages] = useState<ChatItem[]>(loadMessages);
   const [input, setInput] = useState("");
@@ -556,7 +559,12 @@ export function ChatPage({
   const hasConversation = messages.length > 0;
 
   return (
-    <section className="chat-page" aria-label="محادثة الوكلاء">
+    <section
+      className="chat-page"
+      aria-label="محادثة الوكلاء"
+      aria-hidden={hidden || undefined}
+      style={hidden ? { display: "none" } : undefined}
+    >
       <header className="chat-topbar">
         <div className="topbar-start">
           <button className="icon-btn mobile-menu-btn" onClick={onOpenSidebar} aria-label="فتح القائمة">

@@ -314,21 +314,21 @@ function App() {
       />
 
       <main className="app-main">
-        {route.name === "chat" && (
-          <ChatPage
-            key={chatResetKey}
-            agents={agents}
-            selectedAgent={selectedAgent}
-            providers={providers}
-            tools={tools}
-            skills={skillCatalog.items}
-            onSelectAgent={selectAgent}
-            onManageAgents={() => navigate("agents")}
-            onOpenSidebar={() => setSidebarOpen(true)}
-            onNewChat={newChat}
-            onRunFinished={refreshCore}
-          />
-        )}
+        {/* تبقى المحادثة محمّلة دائماً حتى يستمر الطلب الجاري عند التنقل إلى تبويب آخر */}
+        <ChatPage
+          key={chatResetKey}
+          hidden={route.name !== "chat"}
+          agents={agents}
+          selectedAgent={selectedAgent}
+          providers={providers}
+          tools={tools}
+          skills={skillCatalog.items}
+          onSelectAgent={selectAgent}
+          onManageAgents={() => navigate("agents")}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onNewChat={newChat}
+          onRunFinished={refreshCore}
+        />
         {route.name === "agents" && (
           <AgentsPage
             agents={agents}
