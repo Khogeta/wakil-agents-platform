@@ -236,9 +236,13 @@ export function Sidebar({
       <div className="sidebar-footer">
         <ThemeSwitcher />
         <div className="workspace-row">
-          <span className="workspace-avatar" aria-hidden="true">
-            م
-          </span>
+          <img
+            className="workspace-avatar"
+            src="/workspace-logo.svg"
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+          />
           <div>
             <strong>مساحة عمل محلية</strong>
             <small>البيانات في قاعدة SQLite محلية</small>

@@ -21,6 +21,7 @@ datas = [
     (str(ROOT / "frontend" / "dist"), "frontend/dist"),
     (str(ROOT / "backend" / "data" / "files"), "backend/data/files"),
     (str(ROOT / "backend" / "data" / "skills"), "backend/data/skills"),
+    (str(ROOT / "packaging" / "wakil.ico"), "assets"),
 ]
 
 a = Analysis(
@@ -53,5 +54,5 @@ exe = EXE(
     runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
-    icon=None,
+    icon=str(ROOT / "packaging" / "wakil.ico"),
 )

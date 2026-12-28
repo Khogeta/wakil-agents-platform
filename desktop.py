@@ -23,6 +23,26 @@ from pathlib import Path
 logger = logging.getLogger("wakil.desktop")
 
 
+def _window_icon_path() -> Path | None:
+    """يعيد مسار أيقونة النافذة المضمّنة في نسخة سطح المكتب أو ملف المستودع."""
+    try:
+        from backend.app.config import IS_FROZEN, PROJECT_ROOT, RESOURCE_DIR
+    except Exception:
+        return None
+    candidates = (
+        (
+            RESOURCE_DIR / "assets" / "wakil.ico",
+            RESOURCE_DIR / "packaging" / "wakil.ico",
+        )
+        if IS_FROZEN
+        else (PROJECT_ROOT / "packaging" / "wakil.ico",)
+    )
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
 def _configure_logging() -> None:
     handlers: list[logging.Handler] = []
     if sys.stderr is not None:
@@ -242,7 +262,13 @@ def main(argv: list[str] | None = None) -> int:
                     background_color="#f7f3ea",
                     text_select=True,
                 )
-                webview.start(debug=False, private_mode=False, storage_path=str(storage))
+                icon_path = _window_icon_path()
+                webview.start(
+                    debug=False,
+                    private_mode=False,
+                    storage_path=str(storage),
+                    icon=str(icon_path) if icon_path else None,
+                )
                 return 0
             except Exception:
                 logger.exception("Failed to start the pywebview window")

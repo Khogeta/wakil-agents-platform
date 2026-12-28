@@ -286,71 +286,26 @@ pre {
 }
 
 .brand-mark {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   flex-shrink: 0;
-  color: #ffffff;
-  background: linear-gradient(145deg, var(--accent) 0%, var(--accent-strong) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 8px 22px rgba(3, 42, 35, 0.35);
+  object-fit: contain;
+  user-select: none;
+  filter: drop-shadow(0 8px 18px rgba(3, 42, 35, 0.3));
 }
 
 .brand-mark-md {
   width: 42px;
   height: 42px;
-  border-radius: 13px;
 }
 
 .brand-mark-sm {
   width: 32px;
   height: 32px;
-  border-radius: 10px;
 }
 
 .brand-mark-lg {
   width: 74px;
   height: 74px;
-  border-radius: 23px;
-}
-
-.brand-mark-letter {
-  font-weight: 700;
-  line-height: 1;
-  transform: translateY(-2px);
-}
-
-.brand-mark-md .brand-mark-letter {
-  font-size: 24px;
-}
-
-.brand-mark-sm .brand-mark-letter {
-  font-size: 18px;
-}
-
-.brand-mark-lg .brand-mark-letter {
-  font-size: 42px;
-  transform: translateY(-4px);
-}
-
-.brand-mark-spark {
-  position: absolute;
-  top: 7px;
-  inset-inline-start: 7px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ffd88f;
-  box-shadow: 0 0 10px rgba(255, 216, 143, 0.9);
-}
-
-.brand-mark-lg .brand-mark-spark {
-  top: 13px;
-  inset-inline-start: 13px;
-  width: 9px;
-  height: 9px;
 }
 
 .new-chat-btn {
@@ -602,16 +557,14 @@ pre {
 }
 
 .workspace-avatar {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 34px;
   height: 34px;
   flex-shrink: 0;
+  object-fit: contain;
   border-radius: 11px;
-  font-size: 13px;
-  font-weight: 600;
-  color: #17342c;
-  background: linear-gradient(145deg, #e7d7b6, #c9b38b);
+  user-select: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.22));
 }
 
 .workspace-row strong {
