@@ -43,7 +43,7 @@
     position: fixed;
     inset: 0;
     z-index: 75;
-    background: rgba(5, 17, 13, 0.5);
+    background: var(--overlay-soft);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     opacity: 0;
@@ -68,7 +68,7 @@
     position: absolute;
     inset: 0;
     z-index: 35;
-    background: rgba(7, 20, 16, 0.36);
+    background: var(--overlay-soft);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     animation: fadeIn 0.18s ease both;

@@ -116,12 +116,12 @@ export function authTypeLabel(authType: string): string {
 
 export function agentColorVars(color: Agent["color"]): { color: string; soft: string } {
   const map: Record<Agent["color"], { color: string; soft: string }> = {
-    teal: { color: "#0f766e", soft: "#dff3ef" },
-    amber: { color: "#b45309", soft: "#fdf0db" },
-    violet: { color: "#6d4fc4", soft: "#ede9fb" },
-    rose: { color: "#be3455", soft: "#fce8ee" },
-    sky: { color: "#0b75a8", soft: "#e3f3fb" },
-    lime: { color: "#4d7c0f", soft: "#ecf7dc" },
+    teal: { color: "var(--tone-teal)", soft: "var(--tone-teal-soft)" },
+    amber: { color: "var(--tone-amber)", soft: "var(--tone-amber-soft)" },
+    violet: { color: "var(--tone-violet)", soft: "var(--tone-violet-soft)" },
+    rose: { color: "var(--tone-rose)", soft: "var(--tone-rose-soft)" },
+    sky: { color: "var(--tone-sky)", soft: "var(--tone-sky-soft)" },
+    lime: { color: "var(--tone-lime)", soft: "var(--tone-lime-soft)" },
   };
   return map[color] ?? map.teal;
 }

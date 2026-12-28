@@ -14,6 +14,7 @@ import {
 import type { Agent, Provider, RouteName, RouteState, Run, Stats } from "../types";
 import { providerTitle, relativeTime, statusLabel, truncate } from "../lib/format";
 import { BrandMark } from "./BrandMark";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface SidebarProps {
   route: RouteState;
@@ -231,6 +232,7 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-footer">
+        <ThemeSwitcher />
         <div className="workspace-row">
           <span className="workspace-avatar" aria-hidden="true">
             م
