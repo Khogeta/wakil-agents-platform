@@ -993,3 +993,22 @@ class StorageSettingsIn(BaseModel):
     screenshots_dir: str | None = Field(default=None, max_length=600)
     documents_dir: str | None = Field(default=None, max_length=600)
     skills_dir: str | None = Field(default=None, max_length=600)
+
+
+class StorageOpenIn(BaseModel):
+    target: Literal[
+        "files_dir",
+        "backups_dir",
+        "screenshots_dir",
+        "documents_dir",
+        "skills_dir",
+        "db_path",
+        "business_db_path",
+        "app_data_dir",
+    ]
+
+
+class StorageOpenOut(BaseModel):
+    target: str
+    path: str
+    message: str

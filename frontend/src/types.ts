@@ -758,3 +758,19 @@ export interface StorageSettingsPayload {
   documents_dir?: string | null;
   skills_dir?: string | null;
 }
+
+export type StorageOpenTarget =
+  | "files_dir"
+  | "backups_dir"
+  | "screenshots_dir"
+  | "documents_dir"
+  | "skills_dir"
+  | "db_path"
+  | "business_db_path"
+  | "app_data_dir";
+
+export interface StorageOpenResult {
+  target: string;
+  path: string;
+  message: string;
+}

@@ -1,12 +1,15 @@
 """إعدادات مواقع ملفات مساحة العمل: القيم الافتراضية، تجاوزات المستخدم المحفوظة، والتحقق من المسارات."""
 from __future__ import annotations
 
+import os
 import sqlite3
+import subprocess
+import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import get_settings
+from .config import APP_HOME, get_settings
 from .db import get_db
 from .repositories import now_iso
 
@@ -200,3 +203,59 @@ def reset_storage_settings() -> WorkspacePaths:
     with get_db() as conn:
         conn.execute("DELETE FROM storage_settings WHERE id = 1")
     return get_workspace_paths()
+
+
+OPENABLE_TARGETS: tuple[str, ...] = (
+    *EDITABLE_KEYS,
+    "db_path",
+    "business_db_path",
+    "app_data_dir",
+)
+
+
+def resolve_open_target(target: str) -> Path:
+    """يعيد المسار الفعلي لهدف معروف من أهداف صفحة الإعدادات فقط."""
+    if target in EDITABLE_KEYS:
+        paths = get_workspace_paths()
+        return getattr(paths, target)
+    settings = get_settings()
+    if target == "db_path":
+        return _safe_resolve(settings.db_path)
+    if target == "business_db_path":
+        return _safe_resolve(settings.business_db_path)
+    if target == "app_data_dir":
+        return _safe_resolve(APP_HOME)
+    raise StorageSettingsError("موقع الملف المطلوب غير معروف.", status_code=422)
+
+
+def open_path_in_file_manager(path: Path) -> None:
+    """يفتح مجلداً في مستكشف الملفات، أو يفتح مجلد الملف مع تحديده عند الإمكان."""
+    if sys.platform == "win32":
+        if path.is_file():
+            subprocess.Popen(["explorer", f"/select,{path}"])
+        else:
+            os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        command = ["open", "-R", str(path)] if path.is_file() else ["open", str(path)]
+        subprocess.Popen(command)
+    else:
+        folder = path.parent if path.is_file() else path
+        subprocess.Popen(["xdg-open", str(folder)])
+
+
+def open_storage_target(target: str) -> Path:
+    """يفتح موقع ملف/مجلد معروف عبر مستكشف ملفات النظام."""
+    path = resolve_open_target(target)
+    if not path.exists():
+        raise StorageSettingsError(
+            f"المسار «{path}» غير موجود على هذا الجهاز بعد. أنشئه أو احفظ إعداداً صالحاً أولاً.",
+            status_code=404,
+        )
+    try:
+        open_path_in_file_manager(path)
+    except OSError as exc:
+        raise StorageSettingsError(
+            "تعذّر فتح الموقع في مستكشف الملفات. تأكد من وجود واجهة سطح مكتب تفاعلية.",
+            status_code=400,
+        ) from exc
+    return path

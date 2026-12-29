@@ -161,7 +161,17 @@
   border: 1px solid rgba(var(--amber-rgb), 0.18);
 }
 
-.settings-default-btn {
+.settings-path-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.settings-default-btn,
+.settings-open-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -180,14 +190,33 @@
     color 0.15s ease;
 }
 
-.settings-default-btn:hover:not(:disabled) {
+.settings-default-btn:hover:not(:disabled),
+.settings-open-btn:hover:not(:disabled) {
   color: var(--accent-strong);
   border-color: rgba(var(--accent-rgb), 0.35);
 }
 
-.settings-default-btn:disabled {
+.settings-default-btn:disabled,
+.settings-open-btn:disabled {
   opacity: 0.42;
   cursor: default;
+}
+
+.settings-open-btn {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.14);
+}
+
+.settings-open-btn:hover:not(:disabled) {
+  background: var(--accent-tint);
+}
+
+.settings-readonly-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .settings-path-input {
@@ -280,7 +309,7 @@
     flex-wrap: wrap;
   }
 
-  .settings-default-btn {
+  .settings-path-actions {
     margin-inline-start: 46px;
   }
 

@@ -4,6 +4,7 @@ import {
   Archive,
   Camera,
   Database,
+  ExternalLink,
   FileText,
   FolderOpen,
   HardDrive,
@@ -13,7 +14,7 @@ import {
   RotateCcw,
   Save,
 } from "lucide-react";
-import type { StorageInfo, StorageSettingsPayload } from "../types";
+import type { StorageInfo, StorageOpenTarget, StorageSettingsPayload } from "../types";
 import { api, ApiError } from "../lib/api";
 
 type EditableKey =
@@ -124,6 +125,7 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
   });
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [opening, setOpening] = useState<StorageOpenTarget | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -194,7 +196,24 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
     }
   };
 
-  const busy = saving || resetting;
+  const handleOpen = async (target: StorageOpenTarget) => {
+    if (opening) return;
+    setOpening(target);
+    setError("");
+    try {
+      const result = await api.openStorageLocation(target);
+      notify(result.message || "تم فتح الموقع في مستكشف الملفات.", "success");
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "تعذّر فتح الموقع في مستكشف الملفات.";
+      setError(message);
+      notify(message, "error");
+    } finally {
+      setOpening(null);
+    }
+  };
+
+  const busy = saving || resetting || opening !== null;
 
   return (
     <div className="page-scroll">
@@ -298,15 +317,37 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
                       </h3>
                       <p>{field.description}</p>
                     </div>
-                    <button
-                      type="button"
-                      className="ghost-mini-btn settings-default-btn"
-                      onClick={() => setDraft((prev) => ({ ...prev, [field.key]: defaultPath }))}
-                      disabled={busy || draft[field.key].trim() === defaultPath.trim()}
-                      title="إعادة هذا الحقل إلى المسار الافتراضي"
-                    >
-                      <RotateCcw size={12} /> الافتراضي
-                    </button>
+                    <div className="settings-path-actions">
+                      <button
+                        type="button"
+                        className="ghost-mini-btn settings-open-btn"
+                        onClick={() => void handleOpen(field.key)}
+                        disabled={busy || changed}
+                        title={
+                          changed
+                            ? "احفظ التغيير أولاً لفتح الموقع الجديد"
+                            : "فتح الموقع المحفوظ في مستكشف الملفات"
+                        }
+                      >
+                        {opening === field.key ? (
+                          <Loader2 size={12} className="spin" />
+                        ) : (
+                          <ExternalLink size={12} />
+                        )}
+                        فتح
+                      </button>
+                      <button
+                        type="button"
+                        className="ghost-mini-btn settings-default-btn"
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, [field.key]: defaultPath }))
+                        }
+                        disabled={busy || draft[field.key].trim() === defaultPath.trim()}
+                        title="إعادة هذا الحقل إلى المسار الافتراضي"
+                      >
+                        <RotateCcw size={12} /> الافتراضي
+                      </button>
+                    </div>
                   </div>
                   <input
                     id={`storage-${field.key}`}
@@ -356,7 +397,23 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
                     <Icon size={17} />
                   </span>
                   <div>
-                    <h3>{field.label}</h3>
+                    <div className="settings-readonly-head">
+                      <h3>{field.label}</h3>
+                      <button
+                        type="button"
+                        className="ghost-mini-btn settings-open-btn"
+                        onClick={() => void handleOpen(field.key)}
+                        disabled={busy}
+                        title="فتح موقع الملف في مستكشف الملفات"
+                      >
+                        {opening === field.key ? (
+                          <Loader2 size={12} className="spin" />
+                        ) : (
+                          <ExternalLink size={12} />
+                        )}
+                        فتح
+                      </button>
+                    </div>
                     <p>{field.description}</p>
                     <code dir="ltr">{storage[field.key]}</code>
                   </div>

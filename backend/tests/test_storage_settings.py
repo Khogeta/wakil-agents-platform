@@ -108,6 +108,52 @@ def test_storage_location_validation_rejects_invalid_paths(client, tmp_path: Pat
     assert long_path.status_code == 422
 
 
+def test_open_storage_location_dispatches_known_targets(client, tmp_path: Path, monkeypatch):
+    from backend.app import storage_settings as storage_module
+    from backend.app.config import APP_HOME, get_settings
+    from backend.app.storage_settings import get_workspace_paths
+
+    custom_shots = tmp_path / "open shots"
+    assert client.put("/api/storage", json={"screenshots_dir": str(custom_shots)}).status_code == 200
+    settings = get_settings()
+    paths = get_workspace_paths()
+    expected: dict[str, Path] = {
+        "files_dir": paths.files_dir,
+        "backups_dir": paths.backups_dir,
+        "screenshots_dir": custom_shots.resolve(),
+        "documents_dir": paths.documents_dir,
+        "skills_dir": paths.skills_dir,
+        "db_path": settings.db_path.resolve(),
+        "business_db_path": settings.business_db_path.resolve(),
+        "app_data_dir": APP_HOME.resolve(),
+    }
+    opened: list[Path] = []
+    monkeypatch.setattr(
+        storage_module,
+        "open_path_in_file_manager",
+        lambda path: opened.append(path),
+    )
+    for target, expected_path in expected.items():
+        response = client.post("/api/storage/open", json={"target": target})
+        assert response.status_code == 200, (target, response.text)
+        body = response.json()
+        assert body["target"] == target
+        assert body["path"] == str(expected_path)
+        assert "تم فتح الموقع" in body["message"]
+    assert opened == list(expected.values())
+
+    invalid = client.post("/api/storage/open", json={"target": "any_path"})
+    assert invalid.status_code == 422
+
+    def fail_open(path: Path) -> None:
+        raise OSError("no desktop shell")
+
+    monkeypatch.setattr(storage_module, "open_path_in_file_manager", fail_open)
+    failed = client.post("/api/storage/open", json={"target": "files_dir"})
+    assert failed.status_code == 400
+    assert "تعذّر فتح الموقع" in failed.json()["detail"]
+
+
 def test_storage_locations_drive_tools_documents_skills_and_screenshots(client, tmp_path: Path, monkeypatch):
     custom = _custom_dirs(tmp_path)
     response = client.put("/api/storage", json=custom)

@@ -28,6 +28,8 @@ import type {
   SkillCatalog,
   Stats,
   StorageInfo,
+  StorageOpenResult,
+  StorageOpenTarget,
   StorageSettingsPayload,
   ToolInfo,
   Workflow,
@@ -84,6 +86,11 @@ export const api = {
   saveStorageSettings: (payload: StorageSettingsPayload) =>
     request<StorageInfo>("/storage", { method: "PUT", body: JSON.stringify(payload) }),
   resetStorageSettings: () => request<StorageInfo>("/storage", { method: "DELETE" }),
+  openStorageLocation: (target: StorageOpenTarget) =>
+    request<StorageOpenResult>("/storage/open", {
+      method: "POST",
+      body: JSON.stringify({ target }),
+    }),
   agents: () => request<Agent[]>("/agents"),
   createAgent: (payload: AgentPayload) =>
     request<Agent>("/agents", { method: "POST", body: JSON.stringify(payload) }),

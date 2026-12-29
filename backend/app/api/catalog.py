@@ -25,6 +25,7 @@ from ..runtime.providers import (
 from ..storage_settings import (
     StorageSettingsError,
     get_workspace_paths,
+    open_storage_target,
     reset_storage_settings,
     update_storage_settings,
 )
@@ -34,6 +35,8 @@ from ..schemas import (
     ProviderSettingsIn,
     ProviderTestOut,
     StatsOut,
+    StorageOpenIn,
+    StorageOpenOut,
     StorageOut,
     StorageSettingsIn,
     ToolOut,
@@ -100,6 +103,23 @@ def api_reset_storage() -> StorageOut:
     except StorageSettingsError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
     return _storage_out()
+
+
+@router.post(
+    "/storage/open",
+    response_model=StorageOpenOut,
+    summary="فتح موقع ملف أو مجلد من إعدادات الملفات في مستكشف ملفات النظام",
+)
+def api_open_storage(payload: StorageOpenIn) -> StorageOpenOut:
+    try:
+        path = open_storage_target(payload.target)
+    except StorageSettingsError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return StorageOpenOut(
+        target=payload.target,
+        path=str(path),
+        message="تم فتح الموقع في مستكشف الملفات.",
+    )
 
 
 @router.get("/providers", response_model=list[ProviderOut], summary="مزوّدو النماذج اللغوية")
