@@ -1,7 +1,6 @@
 export type RouteName =
   | "chat"
   | "agents"
-  | "workflows"
   | "history"
   | "monitoring"
   | "tools"
@@ -14,6 +13,7 @@ export type RouteName =
 export interface RouteState {
   name: RouteName;
   runId: number | null;
+  orchestrationId: number | null;
 }
 
 export type AgentColor = "teal" | "amber" | "violet" | "rose" | "sky" | "lime";
@@ -364,6 +364,32 @@ export interface RunList {
   offset: number;
 }
 
+export interface HistoryItem {
+  kind: "run" | "orchestration";
+  id: number;
+  task: string;
+  status: string;
+  agent_id: string;
+  agent_name: string;
+  created_at: string;
+  tool_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  duration_ms: number;
+  provider: string;
+  model: string;
+  member_count: number;
+  total_steps: number;
+  completed_steps: number;
+}
+
+export interface HistoryList {
+  items: HistoryItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface MonitoringTotals {
   runs_count: number;
   completed_count: number;
@@ -609,6 +635,7 @@ export interface WorkflowRun {
   id: number;
   workflow_id: string;
   workflow_name: string;
+  origin?: "workflow" | "chat" | string;
   supervisor_id: string;
   supervisor_name: string;
   task: string;

@@ -1993,3 +1993,434 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
+
+/* ============================================================
+   وضع تعدد الوكلاء: منتقي الوكلاء، فريق المحادثة، وأثر التنسيق
+   ============================================================ */
+
+.agent-picker-btn.is-multi {
+  border-color: rgba(var(--accent-rgb), 0.26);
+}
+
+.agent-picker-multi {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-menu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.agent-menu-head-text {
+  min-width: 0;
+}
+
+.agent-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.agent-mode-toggle:hover {
+  color: var(--text-2);
+  border-color: var(--line-strong);
+}
+
+.agent-mode-toggle.is-on {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.26);
+}
+
+.agent-mode-track {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 99px;
+  background: rgba(var(--text-rgb), 0.14);
+  transition: background 0.16s ease;
+}
+
+.agent-mode-track > span {
+  position: absolute;
+  top: 2px;
+  inset-inline-start: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(4, 16, 12, 0.22);
+  transition: transform 0.16s ease;
+}
+
+.agent-mode-toggle.is-on .agent-mode-track {
+  background: var(--accent);
+}
+
+.agent-mode-toggle.is-on .agent-mode-track > span {
+  transform: translateX(-10px);
+}
+
+.agent-team-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 8px 14px;
+  font-size: 10.5px;
+  color: var(--text-2);
+  background: var(--accent-tint);
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-team-summary-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.agent-team-summary-count {
+  color: var(--muted);
+}
+
+.agent-option-row {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.agent-option-row .agent-option {
+  flex: 1;
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.agent-option-row:hover {
+  background: var(--surface-soft);
+}
+
+.agent-option-row.is-highlighted {
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.28);
+}
+
+.agent-option-row.is-highlighted:hover {
+  background: var(--accent-tint);
+}
+
+.agent-option-row.is-highlighted .agent-option:hover {
+  background: transparent;
+}
+
+.agent-option-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 99px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), 0.18);
+}
+
+.agent-select-box {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  background: var(--surface);
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.agent-select-box.is-checked {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.agent-option-name .agent-select-box svg {
+  color: var(--muted);
+}
+
+.agent-option-name .agent-select-box.is-checked svg {
+  color: #ffffff;
+}
+
+.agent-set-active-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  flex-shrink: 0;
+  margin: 6px 4px 6px 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.agent-set-active-btn:hover {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.18);
+}
+
+.agent-menu-hint {
+  padding: 8px 14px 10px;
+  font-size: 10.5px;
+  line-height: 1.75;
+  color: var(--muted);
+  border-top: 1px solid var(--line-soft);
+}
+
+.chat-orchestration-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+  white-space: nowrap;
+}
+
+.assistant-orchestration-team {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  margin: -2px 0 9px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.assistant-orchestration-role,
+.assistant-orchestration-members {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.assistant-orchestration-role {
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.assistant-orchestration-role svg {
+  color: var(--accent);
+}
+
+.assistant-orchestration-members svg {
+  color: var(--muted-2);
+}
+
+.run-bar.orchestration-bar {
+  background: linear-gradient(180deg, var(--accent-tint), var(--glass));
+  border-color: rgba(var(--accent-rgb), 0.16);
+}
+
+.composer-team-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 7px;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto 7px;
+  padding: 7px 10px;
+  border-radius: 14px;
+  font-size: 10.5px;
+  color: var(--muted);
+  background: var(--glass);
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
+}
+
+.team-strip-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--accent-strong);
+}
+
+.team-strip-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 99px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.team-strip-person.is-orchestrator {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.25);
+}
+
+.team-strip-person small {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.orchestration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.orchestration-action-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--danger);
+}
+
+.hero-footnote.hero-footnote-team {
+  margin-top: 8px;
+  color: var(--accent-strong);
+}
+
+.orchestration-team-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.orchestration-team-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.orchestration-team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px 2px 3px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
+
+.orchestration-team-chip.is-supervisor {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.18);
+}
+
+.orchestration-resume-box {
+  align-items: flex-start;
+}
+
+.orchestration-resume-box .btn {
+  margin-top: 8px;
+}
+
+.orchestration-plan-section .card-head-row h3,
+.orchestration-final-output .card-head-row h4 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.orchestration-plan-section .workflow-progress-row {
+  margin: 8px 0 2px;
+}
+
+.orchestration-plan-list {
+  margin-top: 10px;
+}
+
+.orchestration-plan-list .plan-step-head {
+  align-items: center;
+}
+
+.orchestration-final-output .workflow-markdown {
+  margin-top: 8px;
+}
+
+.orchestration-inspector .inspector-output p {
+  white-space: normal;
+}

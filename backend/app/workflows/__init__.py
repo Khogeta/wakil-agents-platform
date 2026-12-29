@@ -15,6 +15,7 @@ from .service import (
     get_workflow_run,
     list_workflow_runs,
     resume_workflow_run,
+    run_chat_orchestration,
     run_workflow,
 )
 
@@ -31,6 +32,7 @@ __all__ = [
     "list_workflow_runs",
     "list_workflows",
     "resume_workflow_run",
+    "run_chat_orchestration",
     "run_workflow",
     "update_workflow",
 ]

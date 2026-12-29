@@ -11,6 +11,7 @@ import {
   Check,
   Clock,
   Copy,
+  Crown,
   FileText,
   Hash,
   Image as ImageIcon,
@@ -19,15 +20,25 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
+  RotateCcw,
   Search,
   Sparkles,
   SquarePen,
   Users,
+  Workflow,
   Wrench,
   X,
   type LucideIcon,
 } from "lucide-react";
-import type { Agent, AttachmentInfo, Provider, Run, SkillInfo, ToolInfo } from "../types";
+import type {
+  Agent,
+  AttachmentInfo,
+  Provider,
+  Run,
+  SkillInfo,
+  ToolInfo,
+  WorkflowRun,
+} from "../types";
 import { api, ApiError } from "../lib/api";
 import { RunFeedback } from "../components/RunFeedback";
 import {
@@ -45,6 +56,7 @@ import { ApprovalCard } from "../components/ApprovalCard";
 import { BrandMark } from "../components/BrandMark";
 import { MarkdownContent } from "../components/MarkdownContent";
 import { RunInspector, StatusPill } from "../components/RunInspector";
+import { OrchestrationInspector } from "../components/OrchestrationInspector";
 import { SourceCitations } from "../components/SourceCitations";
 import { collectRunCitations } from "../lib/citations";
 
@@ -63,6 +75,13 @@ interface ChatPageProps {
   hidden?: boolean;
 }
 
+interface ChatTeamMember {
+  id: string;
+  name: string;
+  icon: Agent["icon"];
+  color: Agent["color"];
+}
+
 interface ChatItem {
   id: string;
   role: "user" | "assistant";
@@ -70,6 +89,9 @@ interface ChatItem {
   task?: string;
   attachments?: AttachmentInfo[];
   run?: Run;
+  orchestration?: WorkflowRun;
+  mode?: "single" | "orchestration";
+  team?: ChatTeamMember[];
   agentId?: string;
   agentName?: string;
   provider?: string;
@@ -82,6 +104,10 @@ interface ChatItem {
   createdAt: string;
 }
 
+type InspectorTarget =
+  | { kind: "run"; run: Run }
+  | { kind: "orchestration"; run: WorkflowRun };
+
 interface Suggestion {
   title: string;
   prompt: string;
@@ -90,6 +116,28 @@ interface Suggestion {
 }
 
 export const CHAT_STORAGE_KEY = "wakil:chat:v1";
+const CHAT_MULTI_MODE_KEY = "wakil:chat:multi-mode:v1";
+const CHAT_TEAM_KEY = "wakil:chat:team:v1";
+
+function loadMultiMode(): boolean {
+  try {
+    return localStorage.getItem(CHAT_MULTI_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function loadTeamIds(): string[] {
+  try {
+    const raw = localStorage.getItem(CHAT_TEAM_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.length > 0);
+  } catch {
+    return [];
+  }
+}
 
 const MAX_ATTACHMENTS = 5;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
@@ -370,13 +418,18 @@ export function ChatPage({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [inspectorRun, setInspectorRun] = useState<Run | null>(() => {
+  const [inspectorTarget, setInspectorTarget] = useState<InspectorTarget | null>(() => {
     const initial = loadMessages();
     for (let index = initial.length - 1; index >= 0; index -= 1) {
-      if (initial[index].run) return initial[index].run ?? null;
+      if (initial[index].orchestration) {
+        return { kind: "orchestration", run: initial[index].orchestration as WorkflowRun };
+      }
+      if (initial[index].run) return { kind: "run", run: initial[index].run as Run };
     }
     return null;
   });
+  const [multiMode, setMultiMode] = useState(loadMultiMode);
+  const [teamIds, setTeamIds] = useState<string[]>(loadTeamIds);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -387,6 +440,33 @@ export function ChatPage({
   const selectedTools = selectedAgent
     ? selectedAgent.tools.map((name) => ({ name, title: toolTitle(tools, name) }))
     : [];
+  const teamAgents = useMemo(
+    () =>
+      teamIds
+        .filter((id) => id !== selectedAgent?.id)
+        .map((id) => agents.find((agent) => agent.id === id))
+        .filter((agent): agent is Agent => Boolean(agent)),
+    [agents, selectedAgent?.id, teamIds],
+  );
+  const orchestrationActive = Boolean(multiMode && selectedAgent && teamAgents.length > 0);
+
+  useEffect(() => {
+    setTeamIds((previous) => {
+      const pruned = previous.filter(
+        (id) => id !== selectedAgent?.id && agents.some((agent) => agent.id === id),
+      );
+      return pruned.length === previous.length ? previous : pruned;
+    });
+  }, [agents, selectedAgent?.id]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CHAT_MULTI_MODE_KEY, multiMode ? "1" : "0");
+      localStorage.setItem(CHAT_TEAM_KEY, JSON.stringify(teamIds));
+    } catch {
+      // تجاهل عدم توفر التخزين المحلي؛ الاختيار يبقى في الذاكرة
+    }
+  }, [multiMode, teamIds]);
 
   useEffect(() => {
     try {
@@ -409,9 +489,10 @@ export function ChatPage({
   }, []);
 
   const copyAnswer = async (item: ChatItem) => {
-    if (!item.run?.final_output) return;
+    const answer = item.run?.final_output ?? item.orchestration?.final_output;
+    if (!answer) return;
     try {
-      await navigator.clipboard.writeText(item.run.final_output);
+      await navigator.clipboard.writeText(answer);
       setCopiedId(item.id);
       window.setTimeout(() => setCopiedId((current) => (current === item.id ? null : current)), 1800);
     } catch {
@@ -420,7 +501,12 @@ export function ChatPage({
   };
 
   const inspect = (run: Run) => {
-    setInspectorRun(run);
+    setInspectorTarget({ kind: "run", run });
+    setInspectorOpen(true);
+  };
+
+  const inspectOrchestration = (run: WorkflowRun) => {
+    setInspectorTarget({ kind: "orchestration", run });
     setInspectorOpen(true);
   };
 
@@ -430,7 +516,25 @@ export function ChatPage({
         entry.run && entry.run.id === updated.id ? { ...entry, run: updated } : entry,
       ),
     );
-    setInspectorRun((previous) => (previous && previous.id === updated.id ? updated : previous));
+    setInspectorTarget((previous) =>
+      previous?.kind === "run" && previous.run.id === updated.id
+        ? { kind: "run", run: updated }
+        : previous,
+    );
+  };
+
+  const handleSelectAgent = (agent: Agent) => {
+    setTeamIds((previous) => previous.filter((id) => id !== agent.id));
+    onSelectAgent(agent);
+  };
+
+  const toggleTeamMember = (agentId: string) => {
+    if (agentId === selectedAgent?.id) return;
+    setTeamIds((previous) =>
+      previous.includes(agentId)
+        ? previous.filter((id) => id !== agentId)
+        : [...previous, agentId],
+    );
   };
 
   const openFilePicker = () => {
@@ -509,6 +613,15 @@ export function ChatPage({
     const fromComposer = options.attachments === undefined;
     if ((!text && chosen.length === 0) || pending || uploading || !selectedAgent) return;
     const agent = selectedAgent;
+    const useOrchestration = orchestrationActive;
+    const teamSnapshot: ChatTeamMember[] = useOrchestration
+      ? teamAgents.map((member) => ({
+          id: member.id,
+          name: member.name,
+          icon: member.icon,
+          color: member.color,
+        }))
+      : [];
     const stamp = Date.now();
     const pendingId = `pending-${stamp}`;
     const userItem: ChatItem = {
@@ -524,6 +637,8 @@ export function ChatPage({
       task: text,
       attachments: chosen.length ? chosen : undefined,
       pending: true,
+      mode: useOrchestration ? "orchestration" : "single",
+      team: teamSnapshot.length ? teamSnapshot : undefined,
       agentId: agent.id,
       agentName: agent.name,
       provider: agent.provider,
@@ -542,30 +657,58 @@ export function ChatPage({
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
     try {
-      const run = await api.createRun(
-        agent.id,
-        text,
-        chosen.map((attachment) => attachment.id),
-      );
-      setMessages((previous) =>
-        previous.map((item) =>
-          item.id === pendingId
-            ? {
-                ...item,
-                pending: false,
-                run,
-                task: run.task,
-                agentName: run.agent_name,
-                provider: run.provider,
-                model: run.model,
-                createdAt: run.created_at,
-              }
-            : item,
-        ),
-      );
-      setInspectorRun(run);
-      if (typeof window !== "undefined" && window.innerWidth >= 1100) {
-        setInspectorOpen(true);
+      if (useOrchestration) {
+        const orchestration = await api.runOrchestration(
+          agent.id,
+          teamSnapshot.map((member) => member.id),
+          text,
+          chosen.map((attachment) => attachment.id),
+        );
+        setMessages((previous) =>
+          previous.map((item) =>
+            item.id === pendingId
+              ? {
+                  ...item,
+                  pending: false,
+                  error: undefined,
+                  orchestration,
+                  task: orchestration.task,
+                  agentName: orchestration.supervisor_name,
+                  createdAt: orchestration.created_at,
+                }
+              : item,
+          ),
+        );
+        setInspectorTarget({ kind: "orchestration", run: orchestration });
+        if (typeof window !== "undefined" && window.innerWidth >= 1100) {
+          setInspectorOpen(true);
+        }
+      } else {
+        const run = await api.createRun(
+          agent.id,
+          text,
+          chosen.map((attachment) => attachment.id),
+        );
+        setMessages((previous) =>
+          previous.map((item) =>
+            item.id === pendingId
+              ? {
+                  ...item,
+                  pending: false,
+                  run,
+                  task: run.task,
+                  agentName: run.agent_name,
+                  provider: run.provider,
+                  model: run.model,
+                  createdAt: run.created_at,
+                }
+              : item,
+          ),
+        );
+        setInspectorTarget({ kind: "run", run });
+        if (typeof window !== "undefined" && window.innerWidth >= 1100) {
+          setInspectorOpen(true);
+        }
       }
       void onRunFinished();
     } catch (error) {
@@ -613,7 +756,7 @@ export function ChatPage({
             : entry,
         ),
       );
-      setInspectorRun(run);
+      setInspectorTarget({ kind: "run", run });
       void onRunFinished();
     } catch (error) {
       const message =
@@ -645,7 +788,7 @@ export function ChatPage({
                 : entry,
             ),
           );
-          setInspectorRun(latest);
+          setInspectorTarget({ kind: "run", run: latest });
           void onRunFinished();
           return;
         } catch {
@@ -655,6 +798,145 @@ export function ChatPage({
       setMessages((previous) =>
         previous.map((entry) =>
           entry.id === item.id ? { ...entry, pending: false, approvalError: message } : entry,
+        ),
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const decideOrchestrationApproval = async (
+    runId: number,
+    decision: "approve" | "reject",
+    note: string,
+  ) => {
+    if (pending) return;
+    setPending(true);
+    setMessages((previous) =>
+      previous.map((entry) =>
+        entry.orchestration?.id === runId
+          ? { ...entry, pending: true, approvalError: undefined }
+          : entry,
+      ),
+    );
+    try {
+      const updated = await api.decideWorkflowApproval(runId, decision, note);
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.orchestration?.id === runId
+            ? {
+                ...entry,
+                pending: false,
+                approvalError: undefined,
+                error: undefined,
+                orchestration: updated,
+                task: updated.task,
+                agentName: updated.supervisor_name,
+                createdAt: updated.created_at,
+              }
+            : entry,
+        ),
+      );
+      setInspectorTarget((previous) =>
+        previous?.kind === "orchestration" && previous.run.id === runId
+          ? { kind: "orchestration", run: updated }
+          : previous,
+      );
+      void onRunFinished();
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "تعذّر إرسال قرارك إلى الخادم. تحقق من الاتصال ثم أعد المحاولة.";
+      if (error instanceof ApiError && error.status === 409) {
+        try {
+          const latest = await api.workflowRun(runId);
+          setMessages((previous) =>
+            previous.map((entry) =>
+              entry.orchestration?.id === runId
+                ? {
+                    ...entry,
+                    pending: false,
+                    error: undefined,
+                    approvalError:
+                      latest.status === "awaiting_approval"
+                        ? "تغيّرت حالة التنسيق (رُبما حُسم القرار من نافذة أخرى). عُرضت أحدث حالة وطلب الموافقة الحالي."
+                        : undefined,
+                    orchestration: latest,
+                    task: latest.task,
+                    agentName: latest.supervisor_name,
+                    createdAt: latest.created_at,
+                  }
+                : entry,
+            ),
+          );
+          setInspectorTarget((previous) =>
+            previous?.kind === "orchestration" && previous.run.id === runId
+              ? { kind: "orchestration", run: latest }
+              : previous,
+          );
+          void onRunFinished();
+          return;
+        } catch {
+          // نعرض رسالة الخطأ الأصلية أدناه.
+        }
+      }
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.orchestration?.id === runId
+            ? { ...entry, pending: false, approvalError: message }
+            : entry,
+        ),
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const resumeOrchestration = async (runId: number) => {
+    if (pending) return;
+    setPending(true);
+    setMessages((previous) =>
+      previous.map((entry) =>
+        entry.orchestration?.id === runId
+          ? { ...entry, pending: true, approvalError: undefined }
+          : entry,
+      ),
+    );
+    try {
+      const updated = await api.resumeWorkflowRun(runId);
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.orchestration?.id === runId
+            ? {
+                ...entry,
+                pending: false,
+                approvalError: undefined,
+                error: undefined,
+                orchestration: updated,
+                task: updated.task,
+                agentName: updated.supervisor_name,
+                createdAt: updated.created_at,
+              }
+            : entry,
+        ),
+      );
+      setInspectorTarget((previous) =>
+        previous?.kind === "orchestration" && previous.run.id === runId
+          ? { kind: "orchestration", run: updated }
+          : previous,
+      );
+      void onRunFinished();
+    } catch (error) {
+      const message =
+        error instanceof ApiError
+          ? error.message
+          : "تعذّر استئناف التنسيق. تحقق من الاتصال ثم أعد المحاولة.";
+      setMessages((previous) =>
+        previous.map((entry) =>
+          entry.orchestration?.id === runId
+            ? { ...entry, pending: false, approvalError: message }
+            : entry,
         ),
       );
     } finally {
@@ -716,8 +998,12 @@ export function ChatPage({
             selected={selectedAgent}
             providers={providers}
             tools={tools}
-            onSelect={onSelectAgent}
+            onSelect={handleSelectAgent}
             onManage={onManageAgents}
+            multiMode={multiMode}
+            onToggleMultiMode={setMultiMode}
+            selectedMemberIds={teamIds}
+            onToggleMember={toggleTeamMember}
           />
           {selectedAgent && (
             <span className="model-chip" title="النموذج اللغوي الذي يستخدمه الوكيل المحدد">
@@ -762,12 +1048,22 @@ export function ChatPage({
                     </div>
                     <p className="hero-eyebrow">
                       <AgentAvatar icon={selectedAgent.icon} color={selectedAgent.color} size={22} />
-                      الوكيل المحدد: {selectedAgent.name}
+                      {orchestrationActive
+                        ? `منسّق الفريق: ${selectedAgent.name}`
+                        : `الوكيل المحدد: ${selectedAgent.name}`}
                     </p>
-                    <h1>كيف يمكنني مساعدتك اليوم؟</h1>
+                    <h1>
+                      {orchestrationActive
+                        ? "ما الهدف الذي سيعمل عليه الفريق؟"
+                        : "كيف يمكنني مساعدتك اليوم؟"}
+                    </h1>
                     <p className="hero-sub">
-                      {selectedAgent.description ||
-                        "اختر مهمة جاهزة أدناه أو اكتب مهمتك، وسأخطّط لها وأنفّذها بالأدوات المصرّح بها."}
+                      {orchestrationActive
+                        ? `سيوزّع ${selectedAgent.name} المهمة على ${teamAgents
+                            .map((member) => member.name)
+                            .join("، ")} ثم يجمع نتائجهم في إجابة نهائية منسّقة.`
+                        : selectedAgent.description ||
+                          "اختر مهمة جاهزة أدناه أو اكتب مهمتك، وسأخطّط لها وأنفّذها بالأدوات المصرّح بها."}
                     </p>
                     <div className="suggestion-grid">
                       {suggestions.map((suggestion) => {
@@ -793,11 +1089,18 @@ export function ChatPage({
                     </div>
                     <p className="hero-footnote">
                       <Wrench size={13} />
-                      الأدوات المصرّح بها لهذا الوكيل:{" "}
+                      الأدوات المصرّح بها ل{orchestrationActive ? "لمنسّق" : "هذا الوكيل"}:{" "}
                       {selectedTools.length
                         ? selectedTools.map((tool) => tool.title).join("، ")
                         : "لا توجد أدوات مفعّلة بعد"}
                     </p>
+                    {orchestrationActive && (
+                      <p className="hero-footnote hero-footnote-team">
+                        <Users size={13} />
+                        الفريق المشارك:{" "}
+                        {teamAgents.map((member) => member.name).join("، ")}
+                      </p>
+                    )}
                   </>
                 ) : (
                   <div className="chat-empty no-agent">
@@ -851,7 +1154,11 @@ export function ChatPage({
                   }
 
                   const run = item.run;
+                  const orchestration = item.orchestration;
                   const providerId = run?.provider ?? item.provider ?? "demo";
+                  const orchestrationTeamCount =
+                    item.team?.length ??
+                    new Set((orchestration?.plan ?? []).map((step) => step.agent_id)).size;
                   return (
                     <div key={item.id} className="message-row assistant-row">
                       <AgentAvatar
@@ -861,15 +1168,33 @@ export function ChatPage({
                       />
                       <div className="assistant-main">
                         <div className="assistant-head">
-                          <strong>{run?.agent_name ?? item.agentName ?? "وكيل"}</strong>
+                          <strong>
+                            {run?.agent_name ?? orchestration?.supervisor_name ?? item.agentName ?? "وكيل"}
+                          </strong>
+                          {(item.mode === "orchestration" || orchestration) && (
+                            <span
+                              className="chat-orchestration-chip"
+                              title="مهمة تنسيق متعددة الوكلاء: الوكيل النشط منسّق والفريق ينفّذ المهام الفرعية"
+                            >
+                              <Workflow size={12} />
+                              تنسيق متعدد الوكلاء
+                            </span>
+                          )}
                           <span className="assistant-model">
                             {providerTitle(providers, providerId)}
                             <code dir="ltr">{run?.model ?? item.model}</code>
                           </span>
-                          <span className="assistant-time" title={formatDateTime(run?.created_at ?? item.createdAt)}>
-                            {relativeTime(run?.created_at ?? item.createdAt)}
+                          <span
+                            className="assistant-time"
+                            title={formatDateTime(
+                              run?.created_at ?? orchestration?.created_at ?? item.createdAt,
+                            )}
+                          >
+                            {relativeTime(
+                              run?.created_at ?? orchestration?.created_at ?? item.createdAt,
+                            )}
                           </span>
-                          {run?.final_output && (
+                          {(run?.final_output || orchestration?.final_output) && (
                             <button
                               type="button"
                               className="copy-btn"
@@ -882,6 +1207,19 @@ export function ChatPage({
                           )}
                         </div>
 
+                        {item.team && item.team.length > 0 && (
+                          <div className="assistant-orchestration-team">
+                            <span className="assistant-orchestration-role">
+                              <Crown size={12} /> المنسّق:{" "}
+                              {orchestration?.supervisor_name ?? item.agentName ?? "وكيل"}
+                            </span>
+                            <span className="assistant-orchestration-members">
+                              <Users size={12} /> الفريق:{" "}
+                              {item.team.map((member) => member.name).join("، ")}
+                            </span>
+                          </div>
+                        )}
+
                         {item.pending && (
                           <div className="thinking" role="status" aria-live="polite">
                             <span className="thinking-dots" aria-hidden="true">
@@ -890,9 +1228,12 @@ export function ChatPage({
                               <i />
                             </span>
                             <span>
-                              {run?.status === "awaiting_approval"
+                              {run?.status === "awaiting_approval" ||
+                              orchestration?.status === "awaiting_approval"
                                 ? "جارٍ إرسال قرارك واستئناف تنفيذ المهمة…"
-                                : "جارٍ تحليل المهمة واختيار الأدوات المناسبة…"}
+                                : item.mode === "orchestration"
+                                  ? "جارٍ توزيع المهمة على الفريق وتنسيق النتائج…"
+                                  : "جارٍ تحليل المهمة واختيار الأدوات المناسبة…"}
                             </span>
                           </div>
                         )}
@@ -969,7 +1310,153 @@ export function ChatPage({
                           </>
                         )}
 
-                        {!item.pending && !run && item.error && (
+                        {!item.pending && !run && orchestration && orchestration.status === "completed" && (
+                          <>
+                            <MarkdownContent content={orchestration.final_output} />
+                            <div className="run-bar orchestration-bar">
+                              <StatusPill status={orchestration.status} small />
+                              <span className="run-bar-stat" title="الوكلاء المشاركون والمهام الموزّعة">
+                                <Users size={13} /> {formatNumber(orchestrationTeamCount + 1)} وكلاء ·{" "}
+                                {formatNumber(orchestration.total_steps)} مهام
+                              </span>
+                              <span className="run-bar-stat" title="استدعاءات الأدوات">
+                                <Wrench size={13} /> {formatNumber(orchestration.tool_calls)} أدوات
+                              </span>
+                              <span className="run-bar-stat" title="استدعاءات النماذج اللغوية">
+                                <Brain size={13} /> {formatNumber(orchestration.llm_calls)} استدعاءات
+                              </span>
+                              <span className="run-bar-stat" title="مجموع رموز الإدخال والإخراج">
+                                <Hash size={13} />{" "}
+                                {formatNumber(orchestration.input_tokens + orchestration.output_tokens)} رمز
+                              </span>
+                              <span className="run-bar-stat" title="زمن التنفيذ الكلي">
+                                <Clock size={13} /> {formatDuration(orchestration.duration_ms)}
+                              </span>
+                              <button
+                                type="button"
+                                className="trace-btn"
+                                onClick={() => inspectOrchestration(orchestration)}
+                              >
+                                <Workflow size={14} />
+                                أثر التنسيق
+                              </button>
+                            </div>
+                          </>
+                        )}
+
+                        {!item.pending &&
+                          !run &&
+                          orchestration &&
+                          orchestration.status === "awaiting_approval" && (
+                            <>
+                              {orchestration.pending_approval ? (
+                                <ApprovalCard
+                                  key={`${orchestration.id}-${orchestration.pending_approval.tool_call_id}-${orchestration.pending_run_id ?? ""}`}
+                                  approval={orchestration.pending_approval}
+                                  busy={pending}
+                                  error={item.approvalError}
+                                  onApprove={(note) =>
+                                    decideOrchestrationApproval(orchestration.id, "approve", note)
+                                  }
+                                  onReject={(note) =>
+                                    decideOrchestrationApproval(orchestration.id, "reject", note)
+                                  }
+                                />
+                              ) : (
+                                <>
+                                  <div className="run-truncated-note" role="status">
+                                    <Clock size={17} />
+                                    <div>
+                                      <strong>التنسيق بانتظار موافقة بشرية</strong>
+                                      <p>
+                                        بعد صدور قرارك يستأنف التنسيق من آخر نقطة حفظ دون إعادة
+                                        المهام المكتملة.
+                                      </p>
+                                    </div>
+                                  </div>
+                                  {item.approvalError && (
+                                    <p className="orchestration-action-error" role="alert">
+                                      <AlertTriangle size={13} /> {item.approvalError}
+                                    </p>
+                                  )}
+                                  <div className="orchestration-actions">
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-small"
+                                      onClick={() => void resumeOrchestration(orchestration.id)}
+                                      disabled={pending}
+                                    >
+                                      <RotateCcw size={14} /> متابعة التنسيق
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                              <div className="run-bar orchestration-bar">
+                                <StatusPill status={orchestration.status} small />
+                                <span className="run-bar-stat">
+                                  <Users size={13} /> {formatNumber(orchestrationTeamCount + 1)} وكلاء ·{" "}
+                                  {formatNumber(orchestration.completed_steps)}/
+                                  {formatNumber(orchestration.total_steps)} مهام
+                                </span>
+                                <button
+                                  type="button"
+                                  className="trace-btn"
+                                  onClick={() => inspectOrchestration(orchestration)}
+                                >
+                                  <Workflow size={14} />
+                                  أثر التنسيق
+                                </button>
+                              </div>
+                            </>
+                          )}
+
+                        {!item.pending &&
+                          !run &&
+                          orchestration &&
+                          orchestration.status !== "completed" &&
+                          orchestration.status !== "awaiting_approval" && (
+                            <>
+                              <div className="run-error-card" role="alert">
+                                <AlertCircle size={18} />
+                                <div>
+                                  <strong>لم يكتمل التنسيق</strong>
+                                  <p>
+                                    {orchestration.error ||
+                                      "حدث خطأ أثناء التنسيق. راجع أثر التنسيق لمعرفة التفاصيل."}
+                                  </p>
+                                  {item.approvalError && <p>{item.approvalError}</p>}
+                                  {orchestration.resumable && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-small"
+                                      onClick={() => void resumeOrchestration(orchestration.id)}
+                                      disabled={pending}
+                                    >
+                                      <RotateCcw size={14} /> استئناف من نقطة الحفظ
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="run-bar orchestration-bar is-failed">
+                                <StatusPill status={orchestration.status} small />
+                                <span className="run-bar-stat">
+                                  <Users size={13} /> {formatNumber(orchestrationTeamCount + 1)} وكلاء ·{" "}
+                                  {formatNumber(orchestration.completed_steps)}/
+                                  {formatNumber(orchestration.total_steps)} مهام
+                                </span>
+                                <button
+                                  type="button"
+                                  className="trace-btn"
+                                  onClick={() => inspectOrchestration(orchestration)}
+                                >
+                                  <Workflow size={14} />
+                                  أثر التنسيق
+                                </button>
+                              </div>
+                            </>
+                          )}
+
+                        {!item.pending && !run && !orchestration && item.error && (
                           <div className="run-error-card" role="alert">
                             <AlertCircle size={18} />
                             <div>
@@ -993,6 +1480,26 @@ export function ChatPage({
           </div>
 
           <div className="composer-zone">
+            {orchestrationActive && selectedAgent && (
+              <div className="composer-team-strip" aria-label="فريق التنسيق متعدد الوكلاء">
+                <span className="team-strip-title">
+                  <Workflow size={13} /> تنسيق متعدد الوكلاء
+                </span>
+                <span className="team-strip-person is-orchestrator">
+                  <AgentAvatar icon={selectedAgent.icon} color={selectedAgent.color} size={20} />
+                  {selectedAgent.name}
+                  <small>
+                    <Crown size={10} /> المنسّق
+                  </small>
+                </span>
+                {teamAgents.map((member) => (
+                  <span key={member.id} className="team-strip-person">
+                    <AgentAvatar icon={member.icon} color={member.color} size={20} />
+                    {member.name}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className={`composer ${pending ? "is-pending" : ""}`}>
               <input
                 ref={fileInputRef}
@@ -1066,7 +1573,9 @@ export function ChatPage({
                         ? "جارٍ رفع الملفات…"
                         : attachments.length > 0
                           ? "اكتب سؤالك عن المرفقات، أو أرسل بدون نص لتلخيصها…"
-                          : "اكتب مهمتك هنا…"
+                          : orchestrationActive
+                            ? "اكتب هدف التنسيق الذي سيعمل عليه الفريق…"
+                            : "اكتب مهمتك هنا…"
                 }
                 maxLength={4000}
                 disabled={!selectedAgent || pending}
@@ -1128,9 +1637,11 @@ export function ChatPage({
               </div>
             </div>
             <p className="composer-hint">
-              {selectedAgent?.provider === "demo"
-                ? "وضع تجريبي محلي."
-                : "قد يخطئ الوكيل؛ تحقّق من المعلومات المهمة."}{" "}
+              {orchestrationActive
+                ? "سيوزّع المنسّق المهمة على الفريق ثم يجمع النتائج في إجابة نهائية."
+                : selectedAgent?.provider === "demo"
+                  ? "وضع تجريبي محلي."
+                  : "قد يخطئ الوكيل؛ تحقّق من المعلومات المهمة."}{" "}
               <span>
                 <kbd>Enter</kbd> للإرسال، و<kbd>Shift</kbd>+<kbd>Enter</kbd> لسطر جديد
               </span>
@@ -1150,14 +1661,42 @@ export function ChatPage({
               aria-label="إغلاق أثر التنفيذ"
             />
             <aside className="inspector-shell">
-              <RunInspector
-                run={inspectorRun}
-                providers={providers}
-                tools={tools}
-                skills={skills}
-                onClose={() => setInspectorOpen(false)}
-                onRunUpdated={applyRunUpdate}
-              />
+              {inspectorTarget?.kind === "orchestration" ? (
+                <OrchestrationInspector
+                  run={inspectorTarget.run}
+                  agents={agents}
+                  variant="panel"
+                  onClose={() => setInspectorOpen(false)}
+                  onDecideApproval={decideOrchestrationApproval}
+                  approvalBusy={pending}
+                  approvalError={
+                    messages.find(
+                      (entry) => entry.orchestration?.id === inspectorTarget.run.id,
+                    )?.approvalError ?? ""
+                  }
+                  onResume={resumeOrchestration}
+                  resumeBusy={pending}
+                  onOpenRun={(runId) => {
+                    void api
+                      .run(runId)
+                      .then((run) => {
+                        setInspectorTarget({ kind: "run", run });
+                      })
+                      .catch(() => {
+                        // يبقى أثر التنسيق معروضاً إن تعذّر جلب تفاصيل الوكيل الفرعي.
+                      });
+                  }}
+                />
+              ) : (
+                <RunInspector
+                  run={inspectorTarget?.kind === "run" ? inspectorTarget.run : null}
+                  providers={providers}
+                  tools={tools}
+                  skills={skills}
+                  onClose={() => setInspectorOpen(false)}
+                  onRunUpdated={applyRunUpdate}
+                />
+              )}
             </aside>
           </>
         )}

@@ -6,6 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from ..attachments import AttachmentError, prepare_message_with_attachments
 from ..db import get_db
 from ..repositories import get_agent, get_run, now_iso
 from ..schemas import (
@@ -31,6 +32,10 @@ from .planner import (
 from .repository import get_workflow
 
 logger = logging.getLogger("wakil.workflows")
+
+CHAT_ORCHESTRATION_WORKFLOW_ID = "chat-orchestration"
+CHAT_ORCHESTRATION_NAME = "تنسيق متعدد الوكلاء"
+CHAT_ORCHESTRATION_MAX_SUBTASKS = 4
 
 
 class WorkflowNotFoundError(Exception):
@@ -223,10 +228,14 @@ def _to_out(raw: dict[str, Any]) -> WorkflowRunOut:
     status = str(raw.get("status") or "running")
     if status not in {"running", "completed", "failed", "awaiting_approval"}:
         status = "running"
+    origin = str(raw.get("origin") or "workflow")
+    if origin not in {"workflow", "chat"}:
+        origin = "workflow"
     return WorkflowRunOut(
         id=int(raw["id"]),
         workflow_id=str(raw["workflow_id"]),
         workflow_name=str(raw["workflow_name"]),
+        origin=origin,  # type: ignore[arg-type]
         supervisor_id=str(raw["supervisor_id"]),
         supervisor_name=str(raw["supervisor_name"]),
         task=str(raw["task"]),
@@ -334,6 +343,18 @@ async def _advance(run_id: int) -> WorkflowRunOut:
             except (TypeError, ValueError):
                 member_ids = []
     max_subtasks = int(workflow_snapshot.get("max_subtasks") or 4)
+    attachment_ids = [
+        str(item)
+        for item in (state.get("attachment_ids") or [])
+        if isinstance(item, str) and item
+    ]
+    planning_task = task
+    if attachment_ids:
+        try:
+            planning_task, _ = prepare_message_with_attachments(task, attachment_ids)
+        except AttachmentError:
+            # قد تُحذف المرفقات بعد بدء التنسيق؛ نكمل بالمهمة النصية الأصلية.
+            planning_task = task
 
     # 1) مرحلة التخطيط: تُحفظ الخطة كنقطة استئناف قبل أي مهمة فرعية.
     if not state.get("plan"):
@@ -356,7 +377,7 @@ async def _advance(run_id: int) -> WorkflowRunOut:
                 "لا يوجد وكلاء متاحون في فريق هذا التدفق. تأكد من أن أعضاء الفريق ما زالوا موجودين.",
             )
         try:
-            outcome = await build_plan(supervisor, members, task, max_subtasks)
+            outcome = await build_plan(supervisor, members, planning_task, max_subtasks)
         except WorkflowPlanningError as exc:
             return _fail(run_id, state, exc.message)
         state["plan"] = [
@@ -458,6 +479,7 @@ async def _advance(run_id: int) -> WorkflowRunOut:
         member_run: RunOut = await execute_and_record(
             agent.id,
             str(step.get("subtask") or task),
+            attachment_ids=attachment_ids or None,
             workflow_run_id=run_id,
             workflow_step_index=int(step.get("index", next_index)),
         )
@@ -597,6 +619,95 @@ async def run_workflow(workflow_id: str, task: str) -> WorkflowRunOut:
             (
                 workflow.id,
                 workflow.name,
+                supervisor.id,
+                supervisor.name,
+                task,
+                json.dumps(state, ensure_ascii=False),
+                timestamp,
+                timestamp,
+            ),
+        )
+        run_id = int(cursor.lastrowid)
+    return await _advance(run_id)
+
+
+async def run_chat_orchestration(
+    supervisor_id: str,
+    member_ids: list[str],
+    task: str,
+    *,
+    attachment_ids: list[str] | None = None,
+) -> WorkflowRunOut:
+    """يشغّل مهمة تنسيق مباشرة من المحادثة: الوكيل النشط منسّق والوكلاء المختارون فريق تنفيذ."""
+    supervisor = get_agent(supervisor_id)
+    if supervisor is None:
+        raise WorkflowConfigError(
+            "الوكيل النشط المحدد لم يعد موجوداً. اختر وكيلاً متاحاً ثم أعد المحاولة."
+        )
+    cleaned_ids: list[str] = []
+    for raw_id in member_ids:
+        agent_id = (raw_id or "").strip()
+        if agent_id and agent_id not in cleaned_ids:
+            cleaned_ids.append(agent_id)
+    if supervisor.id in cleaned_ids:
+        raise WorkflowConfigError(
+            "لا يمكن اختيار الوكيل النشط ضمن الفريق؛ فهو يعمل تلقائياً كمنسّق للمهمة."
+        )
+    missing = [agent_id for agent_id in cleaned_ids if get_agent(agent_id) is None]
+    if missing:
+        raise WorkflowConfigError(
+            "بعض الوكلاء المختارين لم يعودوا موجودين. حدّث اختيار الفريق ثم أعد المحاولة."
+        )
+    members = [
+        agent
+        for agent_id in cleaned_ids
+        if (agent := get_agent(agent_id)) is not None
+    ]
+    if not members:
+        raise WorkflowConfigError(
+            "اختر وكيلاً واحداً على الأقل ليعمل مع الوكيل النشط في مهمة التنسيق."
+        )
+    cleaned_attachments = []
+    for raw_id in attachment_ids or []:
+        attachment_id = (raw_id or "").strip()
+        if attachment_id and attachment_id not in cleaned_attachments:
+            cleaned_attachments.append(attachment_id)
+    if cleaned_attachments:
+        # التحقق مبكراً من وجود المرفقات قبل بدء التخطيط أو تنفيذ أي مهمة فرعية.
+        prepare_message_with_attachments(task, cleaned_attachments)
+
+    state: dict[str, Any] = {
+        "stage": "planning",
+        "plan": [],
+        "next_index": 0,
+        "origin": "chat",
+        "attachment_ids": cleaned_attachments,
+        "workflow": {
+            "id": CHAT_ORCHESTRATION_WORKFLOW_ID,
+            "name": CHAT_ORCHESTRATION_NAME,
+            "supervisor_id": supervisor.id,
+            "supervisor_name": supervisor.name,
+            "member_ids": [agent.id for agent in members],
+            "max_subtasks": CHAT_ORCHESTRATION_MAX_SUBTASKS,
+        },
+        "supervisor_metrics": {},
+        "tracked_run_ids": [],
+    }
+    timestamp = now_iso()
+    with get_db() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO workflow_runs (
+                workflow_id, workflow_name, origin, supervisor_id, supervisor_name, task,
+                status, stage, final_output, error, state, pending_run_id, pending_step_index,
+                llm_calls, tool_calls, input_tokens, output_tokens, cost_usd, duration_ms,
+                created_at, updated_at
+            ) VALUES (?, ?, 'chat', ?, ?, ?, 'running', 'planning', '', NULL, ?, NULL, NULL,
+                      0, 0, 0, 0, 0, 0, ?, ?)
+            """,
+            (
+                CHAT_ORCHESTRATION_WORKFLOW_ID,
+                CHAT_ORCHESTRATION_NAME,
                 supervisor.id,
                 supervisor.name,
                 task,

@@ -186,6 +186,22 @@
     font-size: 12.5px;
   }
 
+  .agent-menu {
+    position: fixed;
+    top: 62px;
+    inset-inline: 14px;
+    width: auto;
+    transform-origin: top center;
+  }
+
+  .agent-option-row .agent-option {
+    padding: 8px 8px;
+  }
+
+  .agent-mode-toggle > span:not(.agent-mode-track) {
+    display: none;
+  }
+
   .thread {
     gap: 22px;
     padding: 22px 15px 28px;

@@ -183,6 +183,58 @@ class RunCreate(BaseModel):
         return self
 
 
+class ChatOrchestrationCreate(BaseModel):
+    """طلب تنسيق متعدد الوكلاء من صفحة المحادثة: الوكيل النشط منسّق والفريق أعضاء مختارون."""
+
+    supervisor_id: str = Field(min_length=1, max_length=80)
+    member_ids: list[str] = Field(min_length=1, max_length=10)
+    task: str = Field(default="", max_length=4000)
+    attachment_ids: list[str] = Field(default_factory=list, max_length=5)
+
+    @field_validator("task")
+    @classmethod
+    def _strip_orchestration_task(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("member_ids")
+    @classmethod
+    def _clean_orchestration_members(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = (item or "").strip()
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("معرّف الوكيل غير صالح")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        if not cleaned:
+            raise ValueError("اختر وكيلاً واحداً على الأقل للعمل مع الوكيل النشط")
+        return cleaned
+
+    @field_validator("attachment_ids")
+    @classmethod
+    def _clean_orchestration_attachments(cls, value: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for item in value:
+            candidate = (item or "").strip()
+            if not candidate:
+                continue
+            if len(candidate) > 80:
+                raise ValueError("معرّف المرفق غير صالح")
+            if candidate not in cleaned:
+                cleaned.append(candidate)
+        return cleaned
+
+    @model_validator(mode="after")
+    def _validate_orchestration_task(self) -> "ChatOrchestrationCreate":
+        if not self.task and not self.attachment_ids:
+            raise ValueError("نص المهمة مطلوب")
+        if not self.task:
+            self.task = "لخّص الملفات المرفقة وحلّل محتواها."
+        return self
+
+
 class PendingApprovalOut(BaseModel):
     tool_call_id: str = ""
     tool_name: str
@@ -808,6 +860,7 @@ class WorkflowRunOut(BaseModel):
     id: int
     workflow_id: str
     workflow_name: str
+    origin: Literal["workflow", "chat"] = "workflow"
     supervisor_id: str
     supervisor_name: str
     task: str
@@ -831,6 +884,34 @@ class WorkflowRunOut(BaseModel):
     duration_ms: int = 0
     created_at: str
     updated_at: str
+
+
+class HistoryItemOut(BaseModel):
+    """عنصر موحّد في سجل التنفيذ: تنفيذ وكيل عادي أو مهمة تنسيق متعدد الوكلاء."""
+
+    kind: Literal["run", "orchestration"]
+    id: int
+    task: str
+    status: str
+    agent_id: str
+    agent_name: str
+    created_at: str
+    tool_calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    duration_ms: int = 0
+    provider: str = ""
+    model: str = ""
+    member_count: int = 0
+    total_steps: int = 0
+    completed_steps: int = 0
+
+
+class HistoryListOut(BaseModel):
+    items: list[HistoryItemOut]
+    total: int
+    limit: int
+    offset: int
 
 
 # ------------------------- مجموعات التقييم واختبارات الانحدار -------------------------

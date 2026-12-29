@@ -26,7 +26,6 @@ import { ProvidersPage } from "./pages/ProvidersPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
-import { WorkflowsPage } from "./pages/WorkflowsPage";
 
 type ToastTone = "success" | "error" | "info";
 
@@ -39,7 +38,6 @@ interface ToastState {
 const ROUTE_NAMES: RouteName[] = [
   "chat",
   "agents",
-  "workflows",
   "history",
   "monitoring",
   "tools",
@@ -59,10 +57,22 @@ function parseRoute(): RouteState {
   const params = new URLSearchParams(queryString);
   const rawRun = Number(params.get("run"));
   const runId = Number.isInteger(rawRun) && rawRun > 0 ? rawRun : null;
-  return { name, runId };
+  const rawOrchestration = Number(params.get("orchestration"));
+  const orchestrationId =
+    Number.isInteger(rawOrchestration) && rawOrchestration > 0 ? rawOrchestration : null;
+  return {
+    name,
+    runId: orchestrationId !== null ? null : runId,
+    orchestrationId,
+  };
 }
 
-function routeHash(name: RouteName, runId: number | null = null): string {
+function routeHash(
+  name: RouteName,
+  runId: number | null = null,
+  orchestrationId: number | null = null,
+): string {
+  if (orchestrationId !== null) return `#/${name}?orchestration=${orchestrationId}`;
   return runId ? `#/${name}?run=${runId}` : `#/${name}`;
 }
 
@@ -227,19 +237,29 @@ function App() {
     }
   }, []);
 
-  const navigate = useCallback((name: RouteName, runId: number | null = null) => {
-    const next = routeHash(name, runId);
-    if (window.location.hash === next) {
-      setRoute(parseRoute());
-    } else {
-      window.location.hash = next;
-    }
-    setSidebarOpen(false);
-  }, []);
+  const navigate = useCallback(
+    (name: RouteName, runId: number | null = null, orchestrationId: number | null = null) => {
+      const next = routeHash(name, runId, orchestrationId);
+      if (window.location.hash === next) {
+        setRoute(parseRoute());
+      } else {
+        window.location.hash = next;
+      }
+      setSidebarOpen(false);
+    },
+    [],
+  );
 
   const openRun = useCallback(
     (runId: number) => {
       navigate("history", runId);
+    },
+    [navigate],
+  );
+
+  const openOrchestration = useCallback(
+    (orchestrationId: number) => {
+      navigate("history", null, orchestrationId);
     },
     [navigate],
   );
@@ -362,14 +382,6 @@ function App() {
             notify={notify}
           />
         )}
-        {route.name === "workflows" && (
-          <WorkflowsPage
-            agents={agents}
-            onRefresh={refreshCore}
-            onOpenRun={openRun}
-            notify={notify}
-          />
-        )}
         {route.name === "history" && (
           <HistoryPage
             agents={agents}
@@ -378,7 +390,9 @@ function App() {
             skills={skillCatalog.items}
             stats={stats}
             runId={route.runId}
+            orchestrationId={route.orchestrationId}
             onOpenRun={openRun}
+            onOpenOrchestration={openOrchestration}
             onCloseRun={() => navigate("history")}
             onRefreshCore={refreshCore}
             onGoChat={() => navigate("chat")}

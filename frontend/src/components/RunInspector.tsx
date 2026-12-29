@@ -305,7 +305,7 @@ export function RunInspector({
               {run.workflow_run_id && (
                 <div className="run-time">
                   <Workflow size={13} />
-                  مهمة فرعية ضمن التدفق #{run.workflow_run_id}
+                  مهمة فرعية ضمن التنسيق متعدد الوكلاء #{run.workflow_run_id}
                   {run.workflow_step_index !== null && run.workflow_step_index !== undefined
                     ? ` · الخطوة ${run.workflow_step_index + 1}`
                     : ""}

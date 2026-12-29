@@ -3,8 +3,10 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query, status
 
+from ..attachments import AttachmentError
 from ..repositories import get_agent
 from ..schemas import (
+    ChatOrchestrationCreate,
     RunApprovalIn,
     WorkflowCreate,
     WorkflowOut,
@@ -25,12 +27,14 @@ from ..workflows import (
     list_workflow_runs,
     list_workflows,
     resume_workflow_run,
+    run_chat_orchestration,
     run_workflow,
     update_workflow,
 )
 
 router = APIRouter(prefix="/api/workflows", tags=["التدفقات"])
 runs_router = APIRouter(prefix="/api/workflow-runs", tags=["التدفقات"])
+orchestrations_router = APIRouter(prefix="/api/orchestrations", tags=["التنسيق متعدد الوكلاء"])
 
 
 def _validate_workflow_agents(supervisor_id: str, member_ids: list[str]) -> None:
@@ -117,6 +121,28 @@ async def api_run_workflow(workflow_id: str, payload: WorkflowRunCreate) -> Work
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.message
         ) from exc
+
+
+@orchestrations_router.post(
+    "",
+    response_model=WorkflowRunOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="تشغيل مهمة تنسيق متعددة الوكلاء مباشرة من المحادثة",
+)
+async def api_run_chat_orchestration(payload: ChatOrchestrationCreate) -> WorkflowRunOut:
+    try:
+        return await run_chat_orchestration(
+            payload.supervisor_id,
+            payload.member_ids,
+            payload.task,
+            attachment_ids=payload.attachment_ids,
+        )
+    except WorkflowConfigError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.message
+        ) from exc
+    except AttachmentError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @runs_router.get("", response_model=list[WorkflowRunOut], summary="سجل عمليات تشغيل التدفقات")

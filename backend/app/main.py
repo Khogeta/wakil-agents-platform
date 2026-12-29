@@ -19,6 +19,7 @@ from .api import (
     catalog,
     documents,
     evaluations,
+    history,
     integrations,
     monitoring,
     runs,
@@ -93,7 +94,9 @@ def create_app() -> FastAPI:
     app.include_router(monitoring.router)
     app.include_router(workflows.router)
     app.include_router(workflows.runs_router)
+    app.include_router(workflows.orchestrations_router)
     app.include_router(evaluations.router)
+    app.include_router(history.router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

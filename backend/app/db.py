@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     workflow_id TEXT NOT NULL,
     workflow_name TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'workflow',
     supervisor_id TEXT NOT NULL,
     supervisor_name TEXT NOT NULL,
     task TEXT NOT NULL,
@@ -364,6 +365,16 @@ def init_db() -> None:
             "CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_run_id, workflow_step_index)"
         )
         # ترقية قواعد البيانات القائمة لدعم ربط حسابات MCP عبر OAuth.
+        workflow_run_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(workflow_runs)").fetchall()
+        }
+        if "origin" not in workflow_run_columns:
+            conn.execute(
+                "ALTER TABLE workflow_runs ADD COLUMN origin TEXT NOT NULL DEFAULT 'workflow'"
+            )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_workflow_runs_origin ON workflow_runs(origin, created_at DESC)"
+        )
         integration_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(integrations)").fetchall()
         }

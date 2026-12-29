@@ -8,6 +8,7 @@ import type {
   EvaluationSet,
   EvaluationSetPayload,
   Health,
+  HistoryList,
   Integration,
   IntegrationPayload,
   IntegrationTestResult,
@@ -166,6 +167,29 @@ export const api = {
     return request<RunList>(`/runs?${query.toString()}`);
   },
   run: (id: number) => request<Run>(`/runs/${id}`),
+  history: (params: { agentId?: string; status?: string; search?: string; limit?: number } = {}) => {
+    const query = new URLSearchParams();
+    if (params.agentId) query.set("agent_id", params.agentId);
+    if (params.status) query.set("status", params.status);
+    if (params.search?.trim()) query.set("search", params.search.trim());
+    query.set("limit", String(params.limit ?? 100));
+    return request<HistoryList>(`/history?${query.toString()}`);
+  },
+  runOrchestration: (
+    supervisorId: string,
+    memberIds: string[],
+    task: string,
+    attachmentIds: string[] = [],
+  ) =>
+    request<WorkflowRun>("/orchestrations", {
+      method: "POST",
+      body: JSON.stringify({
+        supervisor_id: supervisorId,
+        member_ids: memberIds,
+        task,
+        ...(attachmentIds.length ? { attachment_ids: attachmentIds } : {}),
+      }),
+    }),
   createRun: (agentId: string, task: string, attachmentIds: string[] = []) =>
     request<Run>("/runs", {
       method: "POST",
