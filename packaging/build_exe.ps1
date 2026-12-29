@@ -47,6 +47,23 @@ try {
     $WorkDir = Join-Path $Root "build\pyinstaller"
     New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
     New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+    $Exe = Join-Path $ReleaseDir "Wakil.exe"
+
+    if (Test-Path $Exe) {
+        $Running = Get-Process -Name Wakil -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }
+        foreach ($Process in $Running) {
+            try { [void]$Process.CloseMainWindow() } catch { }
+        }
+        if ($Running) {
+            Write-Host "Waiting for running Wakil.exe to close..." -ForegroundColor Yellow
+            Start-Sleep -Seconds 3
+            $Remaining = Get-Process -Name Wakil -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }
+            foreach ($Process in $Remaining) {
+                try { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue } catch { }
+            }
+            Start-Sleep -Milliseconds 500
+        }
+    }
 
     Write-Host "Packaging Wakil.exe with PyInstaller..." -ForegroundColor Cyan
     & $Python -m PyInstaller `
@@ -55,9 +72,8 @@ try {
         --distpath $ReleaseDir `
         --workpath $WorkDir `
         (Join-Path $Root "packaging\wakil.spec")
-    if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed to build the desktop proof-of-concept." }
+    if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed to build Wakil.exe." }
 
-    $Exe = Join-Path $ReleaseDir "Wakil.exe"
     if (-not (Test-Path $Exe)) { throw "PyInstaller did not produce release\Wakil.exe." }
 
     $Info = Get-Item $Exe
