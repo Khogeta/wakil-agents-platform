@@ -12,6 +12,7 @@ import {
   MessageSquareQuote,
   Plug,
   Puzzle,
+  Settings,
   ShieldCheck,
   SquarePen,
   Wrench,
@@ -31,6 +32,7 @@ interface ToolsPageProps {
   storage: StorageInfo | null;
   skillCount: number;
   onManageIntegrations?: () => void;
+  onManageStorage?: () => void;
 }
 
 const TOOL_META: Record<
@@ -45,7 +47,13 @@ const TOOL_META: Record<
   document_search: { icon: FileSearch, tone: "sky", step: "بحث دلالي موثّق بالمصادر" },
 };
 
-export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: ToolsPageProps) {
+export function ToolsPage({
+  tools,
+  storage,
+  skillCount,
+  onManageIntegrations,
+  onManageStorage,
+}: ToolsPageProps) {
   const [openSchemas, setOpenSchemas] = useState<Record<string, boolean>>({});
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const collections = groupToolCollections(tools);
@@ -241,9 +249,21 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
                   <span className="storage-banner-kicker">أدوات الملفات تعمل على هذا المجلد</span>
                   <h2>مجلد ملفات المعرفة الفعّال</h2>
                 </div>
-                <span className={`storage-mode-badge ${storage.is_desktop ? "is-desktop" : ""}`}>
-                  {storage.is_desktop ? "نسخة سطح المكتب" : "خادم محلي"}
-                </span>
+                <div className="storage-banner-actions">
+                  <span className={`storage-mode-badge ${storage.is_desktop ? "is-desktop" : ""}`}>
+                    {storage.is_desktop ? "نسخة سطح المكتب" : "خادم محلي"}
+                  </span>
+                  {onManageStorage && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-small"
+                      onClick={onManageStorage}
+                    >
+                      <Settings size={14} />
+                      إعدادات المواقع
+                    </button>
+                  )}
+                </div>
               </div>
               <code className="storage-banner-path" dir="ltr">
                 {storage.files_dir}
@@ -254,8 +274,9 @@ export function ToolsPage({ tools, storage, skillCount, onManageIntegrations }: 
                   : "المسار الفعّال لملفات المعرفة عند تشغيل الخادم المحلي."}
               </p>
               <p className="storage-banner-backups">
-                النسخ الاحتياطية لتعديلات الملفات:{" "}
-                <code dir="ltr">{storage.backups_dir}</code>
+                النسخ الاحتياطية: <code dir="ltr">{storage.backups_dir}</code>
+                <br />
+                لقطات الشاشة: <code dir="ltr">{storage.screenshots_dir}</code>
               </p>
             </div>
           </section>

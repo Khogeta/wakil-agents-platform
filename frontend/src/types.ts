@@ -8,7 +8,8 @@ export type RouteName =
   | "skills"
   | "documents"
   | "providers"
-  | "integrations";
+  | "integrations"
+  | "settings";
 
 export interface RouteState {
   name: RouteName;
@@ -739,5 +740,21 @@ export interface EvaluationRun {
 export interface StorageInfo {
   files_dir: string;
   backups_dir: string;
+  screenshots_dir: string;
+  documents_dir: string;
+  skills_dir: string;
+  db_path: string;
+  business_db_path: string;
+  app_data_dir: string;
   is_desktop: boolean;
+  defaults: Record<string, string>;
+  customized: string[];
+}
+
+export interface StorageSettingsPayload {
+  files_dir?: string | null;
+  backups_dir?: string | null;
+  screenshots_dir?: string | null;
+  documents_dir?: string | null;
+  skills_dir?: string | null;
 }

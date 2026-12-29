@@ -6,9 +6,9 @@ import re
 import uuid
 from pathlib import Path
 
-from ..config import get_settings
 from ..db import get_db
 from ..repositories import now_iso
+from ..storage_settings import get_workspace_paths
 from ..schemas import DocumentOut, DocumentSearchOut, DocumentSearchResult
 from .chunking import chunk_document
 from .embeddings import EMBEDDING_MODEL, cosine_similarity, embed_text
@@ -91,9 +91,9 @@ def ingest_document(
     timestamp = now_iso()
     display_title = _clean_title(title, Path(safe_name).stem or safe_name)
 
-    settings = get_settings()
-    settings.documents_dir.mkdir(parents=True, exist_ok=True)
-    target = (settings.documents_dir / f"{doc_id}{suffix}").resolve()
+    documents_dir = get_workspace_paths().documents_dir
+    documents_dir.mkdir(parents=True, exist_ok=True)
+    target = (documents_dir / f"{doc_id}{suffix}").resolve()
     written = False
     try:
         target.write_bytes(raw)
@@ -187,11 +187,10 @@ def delete_document(document_id: str) -> bool:
         conn.execute("DELETE FROM documents WHERE id = ?", (document_id,))
     stored_path = str(row["stored_path"] or "")
     if stored_path:
-        settings = get_settings()
-        base = settings.documents_dir.resolve()
+        documents_base = get_workspace_paths().documents_dir
         try:
             target = Path(stored_path).resolve()
-            if target.is_relative_to(base):
+            if target.is_relative_to(documents_base):
                 target.unlink(missing_ok=True)
         except OSError:
             # فشل حذف الملف الأصلي لا يلغي حذف المستند ومقاطعه من قاعدة البيانات.

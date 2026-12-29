@@ -22,7 +22,7 @@ from typing import Any, ClassVar
 from pydantic import BaseModel, Field
 
 from ..attachments import AttachmentError, ingest_attachment
-from ..config import get_settings
+from ..storage_settings import get_workspace_paths
 from .base import BaseTool, ToolInputError
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -396,9 +396,9 @@ class ScreenCaptureTool(BaseTool):
             "all" if monitor_label == "جميع الشاشات" else "screen"
         )
         filename = f"screenshot_{stamp}_{slug}_{uuid.uuid4().hex[:6]}.png"
-        settings = get_settings()
-        settings.screenshots_dir.mkdir(parents=True, exist_ok=True)
-        target = settings.screenshots_dir / filename
+        screenshots_dir = get_workspace_paths().screenshots_dir
+        screenshots_dir.mkdir(parents=True, exist_ok=True)
+        target = screenshots_dir / filename
         try:
             with target.open("xb") as handle:
                 handle.write(png)

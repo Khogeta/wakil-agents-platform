@@ -23,6 +23,7 @@ import { HistoryPage } from "./pages/HistoryPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { MonitoringPage } from "./pages/MonitoringPage";
 import { ProvidersPage } from "./pages/ProvidersPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SkillsPage } from "./pages/SkillsPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { WorkflowsPage } from "./pages/WorkflowsPage";
@@ -46,6 +47,7 @@ const ROUTE_NAMES: RouteName[] = [
   "documents",
   "providers",
   "integrations",
+  "settings",
 ];
 const SELECTED_AGENT_KEY = "wakil:selected-agent";
 const EMPTY_SKILL_CATALOG: SkillCatalog = { items: [], errors: [], count: 0, loaded_at: "" };
@@ -266,6 +268,16 @@ function App() {
     );
   }, []);
 
+  const handleStorageUpdated = useCallback(async (updated: StorageInfo) => {
+    setStorage(updated);
+    // قد يتغير مجلد مكتبة المهارات، لذا نعيد تحميل الكتالوج من الموقع الفعّال الجديد.
+    try {
+      setSkillCatalog(await api.reloadSkills());
+    } catch {
+      // نُبقي الكتالوج المعروض إن فشل التحديث؛ يمكن إعادة التحميل يدوياً من صفحة المهارات.
+    }
+  }, []);
+
   if (bootLoading) {
     return (
       <div className="boot-screen" dir="rtl">
@@ -403,6 +415,7 @@ function App() {
             storage={storage}
             skillCount={skillCatalog.items.length}
             onManageIntegrations={() => navigate("integrations")}
+            onManageStorage={() => navigate("settings")}
           />
         )}
         {route.name === "integrations" && (
@@ -420,6 +433,9 @@ function App() {
             onManageAgents={() => navigate("agents")}
             notify={notify}
           />
+        )}
+        {route.name === "settings" && (
+          <SettingsPage storage={storage} onUpdated={handleStorageUpdated} notify={notify} />
         )}
       </main>
 

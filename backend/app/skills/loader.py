@@ -16,8 +16,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from ..config import get_settings
 from ..integrations import get_external_tool_spec, tool_exists
+from ..storage_settings import get_workspace_paths
 from ..schemas import AgentOut, SkillBase, SkillCatalogOut, SkillLoadErrorOut, SkillOut
 from ..tools import get_registry
 
@@ -154,8 +154,7 @@ def _load_catalog(directory: Path) -> SkillCatalogOut:
 def get_skill_catalog(*, force_reload: bool = False) -> SkillCatalogOut:
     """يعيد كتالوج المهارات المحمّل من القرص، ويلتقط أي تغيير في الملفات تلقائياً."""
     global _cache
-    settings = get_settings()
-    directory = settings.skills_dir
+    directory = get_workspace_paths().skills_dir
     try:
         directory.mkdir(parents=True, exist_ok=True)
         key = str(directory.resolve())

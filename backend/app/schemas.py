@@ -974,4 +974,22 @@ class StorageOut(BaseModel):
 
     files_dir: str
     backups_dir: str
+    screenshots_dir: str
+    documents_dir: str
+    skills_dir: str
+    db_path: str
+    business_db_path: str
+    app_data_dir: str
     is_desktop: bool
+    defaults: dict[str, str] = Field(default_factory=dict)
+    customized: list[str] = Field(default_factory=list)
+
+
+class StorageSettingsIn(BaseModel):
+    """تعديل مواقع مجلدات مساحة العمل؛ الحقل الفارغ أو null يعيده إلى الافتراضي."""
+
+    files_dir: str | None = Field(default=None, max_length=600)
+    backups_dir: str | None = Field(default=None, max_length=600)
+    screenshots_dir: str | None = Field(default=None, max_length=600)
+    documents_dir: str | None = Field(default=None, max_length=600)
+    skills_dir: str | None = Field(default=None, max_length=600)

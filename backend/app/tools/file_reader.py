@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from pydantic import BaseModel, Field
 
-from ..config import get_settings
+from ..storage_settings import get_workspace_paths
 from .base import BaseTool, ToolInputError
 
 ALLOWED_EXTENSIONS = {".md", ".txt", ".csv"}
@@ -42,7 +42,7 @@ class FileReaderTool(BaseTool):
     args_model: ClassVar[type[BaseModel]] = FileReaderArgs
 
     async def run(self, args: FileReaderArgs) -> dict[str, Any]:
-        base = get_settings().data_files_dir.resolve()
+        base = get_workspace_paths().files_dir
         base.mkdir(parents=True, exist_ok=True)
         raw = args.path.strip().replace("\\", "/")
         if raw.startswith("/") or ":" in raw or ".." in Path(raw).parts:

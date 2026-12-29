@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..config import get_settings
+from ..storage_settings import get_workspace_paths
 from .base import ToolInputError
 
 MAX_FILE_CHARS = 100_000
@@ -33,7 +33,7 @@ _SENSITIVE_ARABIC = (
 
 def resolve_inside_files_dir(raw_path: str) -> tuple[Path, Path, str]:
     """يعيد (المجلد الأساسي، المسار المطلق الآمن، المسار النسبي المعياري)."""
-    base = get_settings().data_files_dir.resolve()
+    base = get_workspace_paths().files_dir
     base.mkdir(parents=True, exist_ok=True)
     raw = raw_path.strip().replace("\\", "/")
     if not raw:
@@ -77,7 +77,7 @@ def looks_sensitive(relative_path: str) -> bool:
 
 def write_backup(base: Path, relative: str, raw: bytes) -> Path:
     """يحفظ نسخة احتياطية من الملف الأصلي قبل أي تعديل في مجلد منفصل."""
-    backups = base.parent / "file_backups"
+    backups = get_workspace_paths().backups_dir
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     safe_name = relative.replace("/", "__")[:120]
     try:

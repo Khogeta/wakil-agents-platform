@@ -19,8 +19,8 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from ..config import get_settings
 from ..integrations import execute_external_tool, external_tool_specs
+from ..storage_settings import get_workspace_paths
 from ..schemas import AgentOut, PendingApprovalOut, RunOut
 from ..skills import resolve_agent_skills
 from ..tools import BaseTool, ToolInputError, get_registry
@@ -596,7 +596,7 @@ async def execute_agent(
                             "integration_id": "builtin",
                             "integration_name": group,
                             "integration_kind": "builtin",
-                            "files_dir": str(get_settings().data_files_dir.resolve()),
+                            "files_dir": str(get_workspace_paths().files_dir),
                             "arguments": arguments,
                             "reason": tool.approval_reason(arguments),
                             "requested_at": _now_iso(),

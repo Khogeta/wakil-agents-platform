@@ -28,6 +28,7 @@ import type {
   SkillCatalog,
   Stats,
   StorageInfo,
+  StorageSettingsPayload,
   ToolInfo,
   Workflow,
   WorkflowPayload,
@@ -80,6 +81,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   health: () => request<Health>("/health"),
   storage: () => request<StorageInfo>("/storage"),
+  saveStorageSettings: (payload: StorageSettingsPayload) =>
+    request<StorageInfo>("/storage", { method: "PUT", body: JSON.stringify(payload) }),
+  resetStorageSettings: () => request<StorageInfo>("/storage", { method: "DELETE" }),
   agents: () => request<Agent[]>("/agents"),
   createAgent: (payload: AgentPayload) =>
     request<Agent>("/agents", { method: "POST", body: JSON.stringify(payload) }),

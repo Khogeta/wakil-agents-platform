@@ -1809,6 +1809,13 @@ input[type="range"]::-moz-range-thumb {
   background: var(--accent-soft);
 }
 
+.storage-banner-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
 .storage-banner-body {
   display: flex;
   flex: 1;

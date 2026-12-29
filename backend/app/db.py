@@ -170,6 +170,16 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS storage_settings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    files_dir TEXT NOT NULL DEFAULT '',
+    backups_dir TEXT NOT NULL DEFAULT '',
+    screenshots_dir TEXT NOT NULL DEFAULT '',
+    documents_dir TEXT NOT NULL DEFAULT '',
+    skills_dir TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS evaluation_sets (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,

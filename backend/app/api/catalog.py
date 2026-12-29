@@ -5,7 +5,7 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, status
 
-from ..config import IS_FROZEN, get_settings
+from ..config import APP_HOME, IS_FROZEN, get_settings
 from ..integrations import build_tool_catalog
 from ..provider_store import (
     delete_provider_override,
@@ -22,6 +22,12 @@ from ..runtime.providers import (
     provider_catalog,
     provider_catalog_item,
 )
+from ..storage_settings import (
+    StorageSettingsError,
+    get_workspace_paths,
+    reset_storage_settings,
+    update_storage_settings,
+)
 from ..schemas import (
     HealthOut,
     ProviderOut,
@@ -29,6 +35,7 @@ from ..schemas import (
     ProviderTestOut,
     StatsOut,
     StorageOut,
+    StorageSettingsIn,
     ToolOut,
 )
 
@@ -42,18 +49,57 @@ def api_health() -> HealthOut:
     return HealthOut(status="ok", app="وكيل", version="0.1.0", database="sqlite", demo_ready=True)
 
 
+def _storage_out() -> StorageOut:
+    settings = get_settings()
+    paths = get_workspace_paths()
+    return StorageOut(
+        files_dir=str(paths.files_dir),
+        backups_dir=str(paths.backups_dir),
+        screenshots_dir=str(paths.screenshots_dir),
+        documents_dir=str(paths.documents_dir),
+        skills_dir=str(paths.skills_dir),
+        db_path=str(settings.db_path.resolve()),
+        business_db_path=str(settings.business_db_path.resolve()),
+        app_data_dir=str(APP_HOME.resolve()),
+        is_desktop=IS_FROZEN,
+        defaults={key: str(path) for key, path in paths.defaults.items()},
+        customized=list(paths.customized),
+    )
+
+
 @router.get(
     "/storage",
     response_model=StorageOut,
-    summary="مجلد ملفات المعرفة الفعّال ومسار النسخ الاحتياطية",
+    summary="مواقع الملفات والمجلدات الفعلية ومواقعها الافتراضية",
 )
 def api_storage() -> StorageOut:
-    files_dir = get_settings().data_files_dir.resolve()
-    return StorageOut(
-        files_dir=str(files_dir),
-        backups_dir=str((files_dir.parent / "file_backups").resolve()),
-        is_desktop=IS_FROZEN,
-    )
+    return _storage_out()
+
+
+@router.put(
+    "/storage",
+    response_model=StorageOut,
+    summary="حفظ مواقع مجلدات مساحة العمل (العمل والنسخ الاحتياطية واللقطات والمستندات والمهارات)",
+)
+def api_update_storage(payload: StorageSettingsIn) -> StorageOut:
+    try:
+        update_storage_settings(payload.model_dump(exclude_unset=True))
+    except StorageSettingsError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return _storage_out()
+
+
+@router.delete(
+    "/storage",
+    response_model=StorageOut,
+    summary="إعادة جميع مواقع الملفات المخصصة إلى المواقع الافتراضية",
+)
+def api_reset_storage() -> StorageOut:
+    try:
+        reset_storage_settings()
+    except StorageSettingsError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return _storage_out()
 
 
 @router.get("/providers", response_model=list[ProviderOut], summary="مزوّدو النماذج اللغوية")

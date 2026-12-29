@@ -46,14 +46,23 @@ def test_health_endpoint(client):
 def test_storage_endpoint_reports_active_files_directory(client):
     response = client.get("/api/storage")
     assert response.status_code == 200
-    from backend.app.config import get_settings
+    from backend.app.config import APP_HOME, get_settings
 
-    expected = get_settings().data_files_dir.resolve()
-    assert response.json() == {
-        "files_dir": str(expected),
-        "backups_dir": str((expected.parent / "file_backups").resolve()),
-        "is_desktop": False,
-    }
+    settings = get_settings()
+    expected = settings.data_files_dir.resolve()
+    body = response.json()
+    assert body["files_dir"] == str(expected)
+    assert body["backups_dir"] == str((expected.parent / "file_backups").resolve())
+    assert body["screenshots_dir"] == str(settings.screenshots_dir.resolve())
+    assert body["documents_dir"] == str(settings.documents_dir.resolve())
+    assert body["skills_dir"] == str(settings.skills_dir.resolve())
+    assert body["db_path"] == str(settings.db_path.resolve())
+    assert body["business_db_path"] == str(settings.business_db_path.resolve())
+    assert body["app_data_dir"] == str(APP_HOME.resolve())
+    assert body["is_desktop"] is False
+    assert body["customized"] == []
+    assert body["defaults"]["files_dir"] == str(expected)
+    assert body["defaults"]["backups_dir"] == str((expected.parent / "file_backups").resolve())
 
 
 def test_providers_catalog_exposes_demo_and_cloud_options(client):

@@ -88,6 +88,8 @@ class Settings(BaseSettings):
     db_path: Path = DATA_DIR / "wakil.db"
     business_db_path: Path = DATA_DIR / "business.db"
     data_files_dir: Path = FILES_DIR
+    # موقع النسخ الاحتياطية؛ عند تركه فارغاً يُستخدم مجلد file_backups بجوار مجلد العمل.
+    backups_dir: Path | None = None
     documents_dir: Path = DOCUMENTS_DIR
     screenshots_dir: Path = DATA_DIR / "screenshots"
     skills_dir: Path = DATA_DIR / "skills"
