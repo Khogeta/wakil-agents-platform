@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "",
     [string]$NotesFile = "",
     [string]$Notes = "",
@@ -87,15 +87,10 @@ try {
 - المتطلبات: Windows 10/11 (64-bit) مع Microsoft Edge WebView2 Runtime (مثبت افتراضياً على Windows 11).
 - كل البيانات (المحادثات، الإعدادات، قواعد البيانات، والمفاتيح التي تدخلها) تبقى محلية في `%LOCALAPPDATA%\Wakil\data` ولا تُرسل في ملف التطبيق.
 - التحديثات: افتح «الإعدادات» ← «تحديثات التطبيق» ← «التحقق من التحديثات»؛ ينزّل التطبيق النسخة الجديدة ويتحقق من بصمة SHA-256 ثم يستبدل نفسه ويعيد التشغيل.
-'@.Replace("__VERSION__", $Tag)
+'@
         }
-        $Body = @"
-$Header
-
-### بصمة الملف
-- `Wakil.exe` SHA-256: ``$Hash``
-- ملف التحقق: `Wakil.exe.sha256`
-"@
+        $Header = $Header.Replace("__VERSION__", $Tag)
+        $Body = $Header + "`n`n### بصمة الملف`n- Wakil.exe SHA-256: " + $Hash + "`n- ملف التحقق: Wakil.exe.sha256`n"
         [System.IO.File]::WriteAllText($ReleaseNotesPath, $Body, [System.Text.UTF8Encoding]::new($false))
     }
 
