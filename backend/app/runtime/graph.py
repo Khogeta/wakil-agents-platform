@@ -37,6 +37,7 @@ TOOL_TITLES_FALLBACK = {
     "file_create": "إنشاء ملف",
     "file_edit": "تعديل ملف",
     "document_search": "البحث في المستندات",
+    "screen_capture": "التقاط الشاشة",
 }
 
 
@@ -66,6 +67,8 @@ class AgentState(TypedDict, total=False):
     planned_calls: list[dict[str, Any]]
     pending_approval: dict[str, Any] | None
     approval_decisions: dict[str, dict[str, str]]
+    # صور نتجت عن أدوات أثناء جولة تنفيذ الأدوات وتُرسل للنموذج في رسالة مستخدم تالية.
+    pending_images: list[dict[str, str]]
 
 
 @dataclass
@@ -142,6 +145,18 @@ _TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
         "sensitive",
     ),
     "document_search": ("query", "result_count", "results", "notice"),
+    "screen_capture": (
+        "image_id",
+        "filename",
+        "file",
+        "width",
+        "height",
+        "monitor",
+        "size_bytes",
+        "mime_type",
+        "captured_at",
+        "note_ar",
+    ),
 }
 
 
@@ -193,6 +208,15 @@ def _tool_outcome_detail(tool: BaseTool, data: dict[str, Any]) -> str:
         if not count:
             return "لم يُعثر على مقاطع مطابقة في المستندات المرفوعة."
         return f"أُعيدت {count} مقاطع من المستندات المرفوعة مع مراجعها ومصادرها."
+    if tool.name == "screen_capture":
+        width = data.get("width", 0)
+        height = data.get("height", 0)
+        monitor = data.get("monitor") or "الشاشة"
+        file_name = data.get("file") or data.get("filename") or "لقطة الشاشة"
+        return (
+            f"التُقطت لقطة شاشة من {monitor} ({width}×{height} بكسل) وحُفظت في «{file_name}» "
+            "وأُرسلت الصورة إلى النموذج للتحليل البصري."
+        )
     return "نُفِّذت الأداة وأُعيدت نتيجتها إلى النموذج."
 
 
@@ -505,6 +529,11 @@ async def execute_agent(
         tool_calls_total = state.get("tool_calls", 0)
         tool_rounds = state.get("tool_rounds", 0)
         decisions = dict(state.get("approval_decisions") or {})
+        pending_images = [
+            dict(item)
+            for item in (state.get("pending_images") or [])
+            if isinstance(item, dict) and item.get("id")
+        ]
 
         while planned:
             call = planned[0]
@@ -593,6 +622,7 @@ async def execute_agent(
                         "planned_calls": planned,
                         "pending_approval": pending,
                         "approval_decisions": decisions,
+                        "pending_images": pending_images,
                     }
 
                 decision = str(decision_entry.get("decision") or "")
@@ -659,6 +689,7 @@ async def execute_agent(
             status = "success"
             detail: str
             citation_meta: list[dict[str, Any]] = []
+            image_refs: list[dict[str, str]] = []
             if tool is None and spec is None:
                 error = f"الأداة «{name}» غير متاحة لهذا الوكيل أو غير مسجّلة في سجل الأدوات."
                 envelope = {"ok": False, "error": error}
@@ -670,6 +701,16 @@ async def execute_agent(
                         data = await tool.execute(arguments)
                         envelope = {"ok": True, "data": _compact_tool_data(name, data)}
                         detail = _tool_outcome_detail(tool, data)
+                        if name == "screen_capture":
+                            attachment_id = str(data.get("image_id") or "")
+                            if attachment_id:
+                                image_ref = {
+                                    "id": attachment_id,
+                                    "filename": str(data.get("filename") or "screenshot.png"),
+                                    "mime_type": str(data.get("mime_type") or "image/png"),
+                                }
+                                image_refs.append(image_ref)
+                                pending_images.append(image_ref)
                         if name == "document_search":
                             for item in data.get("results") or []:
                                 if not isinstance(item, dict):
@@ -722,6 +763,8 @@ async def execute_agent(
             step_meta: dict[str, Any] = {"outcome": status, **approval_meta}
             if citation_meta:
                 step_meta["citations"] = citation_meta
+            if image_refs:
+                step_meta["images"] = image_refs
             if spec is not None:
                 step_meta.update(
                     {
@@ -746,6 +789,22 @@ async def execute_agent(
             )
             planned.pop(0)
 
+        if pending_images:
+            lines = [
+                "تم التقاط صورة/صور شاشة بواسطة أداة screen_capture. "
+                "الصور مرفقة أدناه للتحليل البصري، فاستخدم ما تراه فيها مع نتائج الأدوات السابقة:"
+            ]
+            for item in pending_images:
+                lines.append(f"- {item.get('filename') or item.get('id')}")
+            messages.append(
+                {
+                    "role": "user",
+                    "content": "\n".join(lines),
+                    "images": [dict(item) for item in pending_images],
+                }
+            )
+            pending_images = []
+
         return {
             "messages": messages,
             "steps": steps,
@@ -753,6 +812,7 @@ async def execute_agent(
             "tool_rounds": tool_rounds + 1,
             "planned_calls": [],
             "pending_approval": None,
+            "pending_images": pending_images,
         }
 
     def route_after_reason(state: AgentState) -> str:
@@ -789,6 +849,7 @@ async def execute_agent(
         "planned_calls": [],
         "pending_approval": None,
         "approval_decisions": {},
+        "pending_images": [],
     }
     if resume_state:
         initial_state.update(resume_state)  # type: ignore[typeddict-item]
@@ -847,6 +908,7 @@ async def execute_agent(
             "steps": steps,
             "tool_rounds": final_state.get("tool_rounds", 0),
             "planned_calls": final_state.get("planned_calls", []),
+            "pending_images": final_state.get("pending_images", []),
             "llm_calls": final_state.get("llm_calls", 0),
             "tool_calls": final_state.get("tool_calls", 0),
             "input_tokens": final_state.get("input_tokens", 0),

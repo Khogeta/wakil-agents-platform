@@ -120,11 +120,12 @@ def test_file_tools_are_registered_and_require_approval():
         "file_create",
         "file_edit",
         "document_search",
+        "screen_capture",
     ]
     catalog = {item["name"]: item for item in registry.catalog()}
     assert catalog["file_create"]["requires_approval"] is True
     assert catalog["file_edit"]["requires_approval"] is True
-    for name in ("calculator", "database_lookup", "file_reader", "document_search"):
+    for name in ("calculator", "database_lookup", "file_reader", "document_search", "screen_capture"):
         assert catalog[name]["requires_approval"] is False
     assert catalog["file_create"]["parameters"]["required"] == ["path", "content"]
     assert catalog["file_edit"]["parameters"]["required"] == ["path", "old_text", "new_text"]

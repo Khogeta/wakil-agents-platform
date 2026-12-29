@@ -20,6 +20,7 @@ TOOL_TITLES = {
     "file_create": "إنشاء ملف",
     "file_edit": "تعديل ملف",
     "document_search": "البحث في المستندات",
+    "screen_capture": "التقاط الشاشة",
 }
 
 _DIACRITICS = re.compile(r"[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]")
@@ -40,6 +41,11 @@ _SALES_REPORT_KEYWORDS = ("تقرير المبيعات", "تقرير سنوي", 
 _DOC_SEARCH_KEYWORDS = (
     "مستند", "مرفق", "مرفوع", "بحث دلالي", "استرجاع", "استرجع", "اقتباس", "اقتباسات",
     "وثيقه", "وثائق", "فهرس", "المصادر",
+)
+_SCREEN_CAPTURE_KEYWORDS = (
+    "لقطه شاشه", "لقطه للشاشه", "لقطه من الشاشه", "صوره الشاشه", "صوره للشاشه",
+    "صوره من الشاشه", "التقط الشاشه", "التقط لقطه", "خذ لقطه", "شوف الشاشه",
+    "انظر الي الشاشه", "screenshot", "screen capture", "capture screen", "screen shot",
 )
 
 _PATH_PART = r"[A-Za-z0-9_\u0600-\u06FF./\\-]+\.[A-Za-z0-9]{1,10}"
@@ -317,6 +323,18 @@ def _plan(query: str) -> list[dict[str, Any]]:
     if file_action is not None:
         return file_action
 
+    if any(phrase in folded for phrase in _SCREEN_CAPTURE_KEYWORDS):
+        monitor = "primary"
+        if any(phrase in folded for phrase in ("جميع الشاشات", "كل الشاشات", "all screens", "all monitors")):
+            monitor = "all"
+        else:
+            number = re.search(r"(?:الشاشه|شاشه|monitor|screen)\s*(?:رقم\s*)?([0-9]+)", folded)
+            if number:
+                monitor = number.group(1)
+        specs.append(
+            {"name": "screen_capture", "arguments": {"monitor": monitor, "delay_ms": 0}}
+        )
+
     percent_expr = _word_percent_expression(folded)
     math_expr = percent_expr or _arithmetic_expression(folded)
     if math_expr:
@@ -432,6 +450,7 @@ def _tool_summary(name: str) -> str:
         "file_create": "إنشاء ملف نصي جديد داخل مجلد المعرفة بموافقة بشرية.",
         "file_edit": "تعديل ملف موجود داخل مجلد المعرفة بموافقة بشرية ونسخة احتياطية.",
         "document_search": "بحث دلالي في المستندات المرفوعة (PDF و CSV) مع مراجع للمصادر.",
+        "screen_capture": "التقاط صورة حقيقية للشاشة (الرئيسية أو شاشة محددة أو جميع الشاشات) وإرسالها للنموذج للتحليل البصري.",
     }.get(name, "")
 
 
@@ -724,6 +743,25 @@ def _compose_document_search(data: dict[str, Any]) -> str:
     )
 
 
+def _compose_screen_capture(data: dict[str, Any]) -> str:
+    width = _fmt(data.get("width") or 0)
+    height = _fmt(data.get("height") or 0)
+    monitor = data.get("monitor") or "الشاشة الرئيسية"
+    file_name = data.get("file") or data.get("filename") or "screenshot.png"
+    size_bytes = int(data.get("size_bytes") or 0)
+    size_label = f"{size_bytes / 1024:.1f} كيلوبايت" if size_bytes else "غير محدد"
+    return (
+        "### تم التقاط لقطة الشاشة\n"
+        f"- **الملف:** `{file_name}`\n"
+        f"- **الشاشة:** {monitor}\n"
+        f"- **الأبعاد:** {width}×{height} بكسل\n"
+        f"- **الحجم:** {size_label}\n\n"
+        "> حُفظت اللقطة في ملف PNG مستقل وأُرفقت بصرياً للنموذج. "
+        "الوضع التجريبي المحلي لا يحلل محتوى الصور بصرياً؛ استخدم مزوداً يدعم الرؤية "
+        "(مثل OpenAI أو Claude أو OpenRouter) لتحليل ما تظهره الشاشة."
+    )
+
+
 def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
     sections: list[str] = []
     for message in tool_messages:
@@ -749,6 +787,8 @@ def _compose_final(query: str, tool_messages: list[dict[str, Any]]) -> str:
             sections.append(_compose_file_edit(data))
         elif name == "document_search":
             sections.append(_compose_document_search(data))
+        elif name == "screen_capture":
+            sections.append(_compose_screen_capture(data))
     if not sections:
         return "لم تُنفَّذ أي أداة، لذا لا توجد نتائج لصياغة إجابة منها."
     body = "\n\n---\n\n".join(sections)
@@ -895,6 +935,33 @@ class DemoAdapter:
             trailing.reverse()
             user_query = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
             content = _compose_final(user_query, trailing)
+            return LLMResponse(
+                content=content,
+                input_tokens=_estimate_tokens(json.dumps(messages, ensure_ascii=False)),
+                output_tokens=_estimate_tokens(content),
+                cost_usd=0.0,
+                model_used="demo-agent",
+            )
+
+        if last.get("role") == "user" and last.get("images") and "<attachments>" not in str(last.get("content", "")):
+            # رسالة صور يضيفها المحرّك بعد أداة screen_capture (أو أي أداة تُرجع صوراً).
+            trailing_tools: list[dict[str, Any]] = []
+            for message in reversed(messages[:-1]):
+                if message.get("role") != "tool":
+                    break
+                trailing_tools.append(message)
+            trailing_tools.reverse()
+            if trailing_tools:
+                content = _compose_final("", trailing_tools)
+            else:
+                filenames = "، ".join(
+                    str((image or {}).get("filename") or "صورة") for image in last.get("images") or []
+                )
+                content = (
+                    "### تم التقاط الصور\n"
+                    f"- **الصور:** {filenames}\n\n"
+                    "> الوضع التجريبي المحلي لا يحلل محتوى الصور بصرياً؛ استخدم مزوداً يدعم الرؤية."
+                )
             return LLMResponse(
                 content=content,
                 input_tokens=_estimate_tokens(json.dumps(messages, ensure_ascii=False)),

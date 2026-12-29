@@ -39,6 +39,7 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("WAKIL_BUSINESS_DB_PATH", str(tmp_path / "business.db"))
     monkeypatch.setenv("WAKIL_DATA_FILES_DIR", str(BACKEND_FILES))
     monkeypatch.setenv("WAKIL_DOCUMENTS_DIR", str(tmp_path / "documents"))
+    monkeypatch.setenv("WAKIL_SCREENSHOTS_DIR", str(tmp_path / "screenshots"))
     monkeypatch.setenv("WAKIL_SKILLS_DIR", str(BACKEND_SKILLS))
     monkeypatch.setenv("WAKIL_SEED_DEMO", "true")
     monkeypatch.setenv("WAKIL_SEED_DEMO_RUNS", "true")

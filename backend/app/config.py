@@ -89,6 +89,7 @@ class Settings(BaseSettings):
     business_db_path: Path = DATA_DIR / "business.db"
     data_files_dir: Path = FILES_DIR
     documents_dir: Path = DOCUMENTS_DIR
+    screenshots_dir: Path = DATA_DIR / "screenshots"
     skills_dir: Path = DATA_DIR / "skills"
 
     # الواجهة
@@ -164,6 +165,7 @@ def get_settings() -> Settings:
     settings.business_db_path.parent.mkdir(parents=True, exist_ok=True)
     settings.data_files_dir.mkdir(parents=True, exist_ok=True)
     settings.documents_dir.mkdir(parents=True, exist_ok=True)
+    settings.screenshots_dir.mkdir(parents=True, exist_ok=True)
     settings.skills_dir.mkdir(parents=True, exist_ok=True)
     if IS_FROZEN:
         # عند أول تشغيل أو بعد تحديث الـ EXE: انسخ ملفات المعرفة والمهارات المضمّنة الناقصة.

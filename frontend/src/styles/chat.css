@@ -1790,6 +1790,47 @@
   overflow-wrap: anywhere;
 }
 
+.trace-screenshots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.trace-screenshot {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-soft);
+  text-decoration: none;
+  transition: border-color 0.15s ease;
+}
+
+.trace-screenshot:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+}
+
+.trace-screenshot img {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  background: #0b1512;
+}
+
+.trace-screenshot span {
+  padding: 4px 6px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
 .trace-inline-meta {
   display: flex;
   flex-wrap: wrap;

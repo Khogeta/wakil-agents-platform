@@ -10,6 +10,7 @@ from .document_search import DocumentSearchTool
 from .file_create import FileCreateTool
 from .file_edit import FileEditTool
 from .file_reader import FileReaderTool
+from .screen_capture import ScreenCaptureTool
 
 
 class ToolRegistry:
@@ -22,6 +23,7 @@ class ToolRegistry:
             FileCreateTool(),
             FileEditTool(),
             DocumentSearchTool(),
+            ScreenCaptureTool(),
         ):
             self.register(tool)
 

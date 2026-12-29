@@ -38,7 +38,7 @@
 - **محرّك تنفيذ LangGraph**: تفكير النموذج ← تنفيذ الأدوات عند الطلب ← إجابة نهائية، مع حدّ أقصى للخطوات (`max_steps`).
 - **إدارة كاملة للوكلاء**: إنشاء وتعديل وحذف، مع المزوّد والنموذج والتعليمات والأدوات والمهارات والذاكرة واللون والأيقونة.
 - **مزوّدون متعددون**: المحاكي التجريبي الجاهز دائماً، وسحابيون OpenAI وAnthropic (Claude) وDeepSeek وGrok وOpenRouter، ومحليون Ollama / LM Studio. المفاتيح تُدار من التطبيق وتُحفظ محلياً ومقنّعة (آخر 4 أحرف فقط).
-- **ست أدوات أصلية**: `calculator`، `database_lookup`، `file_reader`، `file_create`، `file_edit`، `document_search` بمخططات JSON Schema وضوابط صلاحيات؛ وأداتا إنشاء الملفات وتعديلها تتطلبان موافقة بشرية صريحة.
+- **سبع أدوات أصلية**: `calculator`، `database_lookup`، `file_reader`، `file_create`، `file_edit`، `document_search`، و`screen_capture` (التقاط الشاشة وإرسالها بصرياً للنموذج) بمخططات JSON Schema وضوابط صلاحيات؛ وأداتا إنشاء الملفات وتعديلها تتطلبان موافقة بشرية صريحة.
 - **تكاملات خارجية (MCP و REST)**: اكتشاف أدوات MCP تلقائياً عبر Streamable HTTP، وواجهات REST بمخطط مدخلات، مع **OAuth في المتصفح** (تسجيل تلقائي DCR أو Client ID/Secret يدوي) وموافقة بشرية للعمليات الحساسة.
 - **مستندات وذاكرة استرجاع**: رفع PDF وCSV وفهرسة دلالية محلية (`wakil-hash-384-v1`) واسترجاع بمراجع `[n]` وقائمة «المصادر».
 - **مرفقات المحادثة**: حتى 5 ملفات أو صور في الرسالة (20 م.ب لكل مرفق): نصوص وأكواد وMarkdown وCSV/JSON وPDF وOffice وOpenDocument وRTF، وصور PNG/JPEG/WebP/GIF تُرسل لنماذج الرؤية.
@@ -136,6 +136,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | `WAKIL_BUSINESS_DB_PATH` | قاعدة بيانات الأعمال التجريبية | `backend/data/business.db` |
 | `WAKIL_DATA_FILES_DIR` | مجلد ملفات المعرفة (للقراءة والإنشاء والتعديل)؛ النسخ الاحتياطية في `file_backups` المجاور | `backend/data/files` |
 | `WAKIL_DOCUMENTS_DIR` | مجلد تخزين ملفات PDF وCSV المرفوعة | `backend/data/documents` |
+| `WAKIL_SCREENSHOTS_DIR` | مجلد حفظ ملفات لقطات الشاشة (PNG)؛ كل التقاط يُحفظ باسم فريد | `backend/data/screenshots` |
 | `WAKIL_SKILLS_DIR` | مجلد ملفات تعريف المهارات (JSON) | `backend/data/skills` |
 | `WAKIL_FRONTEND_DIST` | مجلد بناء الواجهة الذي يقدّمه الخادم | `frontend/dist` |
 | `WAKIL_CORS_ORIGINS` | عناوين مسموح بها في وضع التطوير (مفصولة بفواصل) | `http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173` |
@@ -192,8 +193,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_exe.ps1
 | إنشاء ملف | `file_create` | إنشاء بموافقة بشرية | حصر المسار ومنع الاستبدال والمسارات الخارجة والرموز المحجوزة والروابط الرمزية؛ نص UTF-8 حتى 100,000 حرف |
 | تعديل ملف | `file_edit` | تعديل بموافقة ونسخة احتياطية | استبدال حرفي فريد (أو `replace_all`)، رفض الثنائي وغير UTF-8، حفظ نمط الأسطر و BOM، نسخة احتياطية قبل الكتابة |
 | البحث في المستندات | `document_search` | بحث دلالي قراءة فقط | بحث في المستندات المرفوعة فقط (`top_k` من 1 إلى 8)، مراجع `[n]` مع الملف والموضع ودرجة التطابق |
+| التقاط الشاشة | `screen_capture` | قراءة الشاشة وإرسال صورة للنموذج | يلتقط الشاشة الرئيسية أو شاشة محددة أو جميع الشاشات؛ يحفظ كل لقطة في ملف PNG مستقل باسم فريد داخل `screenshots/` ويُرفقها بصرياً للنموذج؛ يدعم تأخيراً اختيارياً وتسمية للملف |
 
 `file_create` و`file_edit` تعملان داخل `WAKIL_DATA_FILES_DIR` فقط (أو `files` داخل بيانات نسخة سطح المكتب)، ولا تُنفَّذ أي كتابة قبل موافقة بشرية عبر بطاقة تعرض الملف والمعاينة والمجلد الفعّال. كل تعديل ناجح يحفظ نسخة من الملف الأصلي في مجلد `file_backups` المجاور. تعرض صفحة «الأدوات» وبطاقة الموافقة المسار الفعّال وتميّز نسخة سطح المكتب عن الخادم المحلي. أسماء الملفات الحساسة المحتملة (السياسات، الرواتب، الملفات المالية) تحمل تنبيهاً إضافياً.
+
+**التقاط الشاشة (`screen_capture`)**: أداة اختيارية تُفعَّل لكل وكيل من صفحة «الوكلاء» مثل بقية الأدوات؛ لا تعمل إلا للوكلاء المصرّح لهم بها. يستطيع النموذج استدعاءها عندما يطلب المستخدم رؤية الشاشة أو يرى أن المهمة تحتاج إلى فحص ما يظهر (تتبّع أخطاء برنامج، متابعة لعبة، قراءة نافذة حوار). المعاملات: `monitor` (`primary` أو `all` أو رقم شاشة 1..N)، `delay_ms` (0–5000 لانتظار تحديث الواجهة)، و`label` اختياري لاسم الملف. كل استدعاء يلتقط لقطة جديدة ويحفظها في `WAKIL_SCREENSHOTS_DIR` بملف PNG فريد لا يستبدل ملفاً سابقاً، ويحفظ نسخة قاعدة Base64 في جدول `attachments` لإرسالها إلى مزوّدات الرؤية (OpenAI/Claude/OpenRouter) وعرضها في «أثر التنفيذ» عبر `GET /api/attachments/{id}/image`. الأداة قراءة فقط ولا تطلب موافقة منفصلة عند تفعيلها، لكنها قد تلتقط معلومات ظاهرة على الشاشة؛ فعّلها فقط للوكلاء الذين تثق بهم، وانتبه إلى أن الصورة تُرسل إلى مزوّد النموذج عند استخدام نموذج سحابي. في الوضع التجريبي تُلتقط الصورة وتُعرض بياناتها لكن المحاكي لا يحلّل محتواها بصرياً. على Windows تعمل عبر GDI مباشرة دون مكتبات إضافية (وتدعم DPI المرتفع وتعدّد الشاشات)، وتُستخدم Pillow كبديل اختياري على المنصات الأخرى إن كانت مثبّتة.
 
 ملفات المعرفة المرفقة في `backend/data/files`: `hr_policy.md`، `pricing_guide.md`، `sales_report_2025.md`، `company_overview.md`.
 
@@ -422,7 +426,7 @@ Content-Type: application/json
 
 كل خطوة تحمل `index` و`type` (`llm`/`tool`/`approval`/`final`/`error`) و`title` و`detail` و`status` و`duration_ms`، مع:
 
-- **`tool`**: `tool` و`input` و`output_preview`، وفي `meta` الحقول `outcome` وبيانات التكامل و`approval` (`approved`/`rejected`/`not_required`) و`note`، ولـ `document_search` قائمة `meta.citations`.
+- **`tool`**: `tool` و`input` و`output_preview`، وفي `meta` الحقول `outcome` وبيانات التكامل و`approval` (`approved`/`rejected`/`not_required`) و`note`، ولـ `document_search` قائمة `meta.citations`، ولـ `screen_capture` قائمة `meta.images` بمراجع الصور الملتقطة.
 - **`approval`**: `tool` و`input` و`meta.tool_call_id` و`meta.approval` (`pending`/`approved`/`rejected`) وبيانات التكامل و`note`.
 - **`llm`**: `meta` يتضمن النموذج و`skills` و`skills_skipped` و`max_output_tokens` و`finish_reason` و`truncated` و`output_cap_adjusted`.
 
@@ -455,7 +459,7 @@ Content-Type: application/json
 │   │   ├── monitoring/          # metrics.py (التجميع واللقطات) · langfuse.py (الإعدادات والتصدير) · scheduler.py
 │   │   ├── workflows/           # planner.py (توزيع المهام والتجميع) · service.py (نقاط الحفظ والاستئناف) · repository.py · text.py
 │   │   ├── evaluations/         # scoring.py (المطابقة والتقييم) · service.py (خط الأساس والانحدار)
-│   │   └── tools/               # registry · calculator · database_lookup · file_reader · file_create · file_edit · document_search
+│   │   ├── tools/               # registry · calculator · database_lookup · file_reader · file_create · file_edit · document_search · screen_capture
 │   ├── data/files/              # ملفات المعرفة العربية
 │   ├── data/skills/             # تعريفات المهارات (JSON)
 │   ├── data/documents/          # ملفات PDF/CSV المرفوعة (غير مُتتبَّعة في git)
@@ -500,9 +504,10 @@ Content-Type: application/json
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-تغطي **230 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
+تغطي **236 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
 
-- `test_tools.py` — الأدوات الأصلية الست وصلاحياتها وحدودها وتقليم مخرجاتها.
+- `test_tools.py` — الأدوات الأصلية السبع وصلاحياتها وحدودها وتقليم مخرجاتها.
+- `test_screen_capture.py` — أداة التقاط الشاشة: باني PNG، حفظ ملفات فريدة، الإرفاق البصري، اختيار الشاشات، تشغيلها من الوضع التجريبي، وحقن الصورة في رسائل النموذج.
 - `test_file_tools.py` — أمان `file_create`/`file_edit` والنسخ الاحتياطية والموافقة والاستئناف.
 - `test_attachments.py` — استخراج النصوص وPDF وOffice والصور، الحدود، نقاط المرفقات، الرؤية، والترقية التلقائية.
 - `test_documents.py` — تحليل PDF/CSV والتقطيع والتضمينات والبحث الدلالي ومراجع المصادر.
@@ -536,4 +541,5 @@ Content-Type: application/json
 - **المهارات**: عدّل ملفات JSON في `backend/data/skills` ثم أعد التحميل من الصفحة أو `POST /api/skills/reload`؛ الملفات غير الصالحة تُتجاهل وتظهر أخطاؤها. ترقية القواعد القديمة تضيف `skills` و`max_output_tokens` تلقائياً.
 - **ملفات المعرفة**: مسارها الفعّال يظهر في صفحة «الأدوات» وبطاقة الموافقة، لأن نسخة سطح المكتب تستخدم مجلداً منفصلاً عن `backend/data/files`. النسخ الاحتياطية في `file_backups` ولا تُحذف تلقائياً.
 - **البيانات محلية**: لا شيء يُرسل خارج جهازك في الوضع التجريبي. مع مزوّد حقيقي تُرسل نصوص المهام ونتائج الأدوات (والمرفقات المطلوبة) إلى ذلك المزوّد، ومع تكامل خارجي تُرسل الوسائط إلى الخدمة التي ربطتها بعد موافقتك عند الحاجة.
+- **البيانات المحلية**: في نسخة سطح المكتب تُحفظ المستندات في `documents` وملفات المعرفة في `files` والنسخ الاحتياطية في `file_backups` ولقطات الشاشة في `screenshots` داخل مجلد البيانات، ولا تُحذف لقطات الشاشة تلقائياً؛ راجع المجلد ودوّره دورياً إن أردت.
 - **إعادة البناء بعد تعديل الواجهة**: شغّل `npm run build` داخل `frontend` ثم حدّث الصفحة، أو استخدم `npm run dev`.

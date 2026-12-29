@@ -85,6 +85,18 @@ function TraceStepItem({
   const skillName = (skillId: string) => skills.find((skill) => skill.id === skillId)?.name ?? skillId;
   const skippedLabel = (item: Record<string, unknown>) =>
     String(item.skill ?? item.id ?? "مهارة") + (item.reason ? `: ${String(item.reason)}` : "");
+  const screenshotImages = Array.isArray(meta.images)
+    ? (meta.images as unknown[])
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === "object",
+        )
+        .map((item) => ({
+          id: String(item.id ?? ""),
+          filename: String(item.filename ?? "screenshot.png"),
+        }))
+        .filter((item) => item.id.length > 0)
+    : [];
   return (
     <li className={`trace-item trace-item-${step.status} ${last ? "is-last" : ""}`}>
       <div className="trace-rail">
@@ -98,6 +110,26 @@ function TraceStepItem({
         </div>
         <h4>{step.title}</h4>
         <p>{step.detail}</p>
+        {screenshotImages.length > 0 && (
+          <div className="trace-screenshots" aria-label="لقطات الشاشة الملتقطة">
+            {screenshotImages.map((image) => {
+              const url = `/api/attachments/${encodeURIComponent(image.id)}/image`;
+              return (
+                <a
+                  key={image.id}
+                  className="trace-screenshot"
+                  href={url}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title="فتح لقطة الشاشة بالحجم الكامل"
+                >
+                  <img src={url} alt={`لقطة شاشة: ${image.filename}`} loading="lazy" />
+                  <span dir="ltr">{image.filename}</span>
+                </a>
+              );
+            })}
+          </div>
+        )}
         {step.type === "llm" && (
           <div className="trace-inline-meta">
             <span>
