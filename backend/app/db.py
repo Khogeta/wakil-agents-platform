@@ -55,9 +55,11 @@ CREATE TABLE IF NOT EXISTS agents (
     tools TEXT NOT NULL DEFAULT '[]',
     skills TEXT NOT NULL DEFAULT '[]',
     max_steps INTEGER NOT NULL DEFAULT 6,
+    unlimited_steps INTEGER NOT NULL DEFAULT 0,
     max_output_tokens INTEGER NOT NULL DEFAULT 0,
     memory_enabled INTEGER NOT NULL DEFAULT 1,
     memory_window INTEGER NOT NULL DEFAULT 3,
+    unlimited_memory INTEGER NOT NULL DEFAULT 0,
     color TEXT NOT NULL DEFAULT 'teal',
     icon TEXT NOT NULL DEFAULT 'sparkles',
     created_at TEXT NOT NULL,
@@ -320,6 +322,15 @@ def init_db() -> None:
         if "max_output_tokens" not in columns:
             conn.execute(
                 "ALTER TABLE agents ADD COLUMN max_output_tokens INTEGER NOT NULL DEFAULT 0"
+            )
+        # حدود غير محدودة للخطوات والذاكرة (اختيارية لكل وكيل).
+        if "unlimited_steps" not in columns:
+            conn.execute(
+                "ALTER TABLE agents ADD COLUMN unlimited_steps INTEGER NOT NULL DEFAULT 0"
+            )
+        if "unlimited_memory" not in columns:
+            conn.execute(
+                "ALTER TABLE agents ADD COLUMN unlimited_memory INTEGER NOT NULL DEFAULT 0"
             )
         # ترقية قواعد بيانات المرحلة الثانية: حالة استئناف التنفيذ وطلب الموافقة البشرية.
         run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(runs)").fetchall()}

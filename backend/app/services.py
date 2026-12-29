@@ -91,8 +91,12 @@ async def execute_and_record(
         raise AgentNotFoundError()
     user_content, images = prepare_message_with_attachments(task, attachment_ids)
     memory_runs = []
-    if agent.memory_enabled and agent.memory_window > 0:
-        memory_runs = get_recent_memory_runs(agent.id, agent.memory_window)
+    if agent.memory_enabled:
+        memory_runs = get_recent_memory_runs(
+            agent.id,
+            agent.memory_window,
+            unlimited=bool(agent.unlimited_memory),
+        )
     result = await execute_agent(
         agent,
         task,

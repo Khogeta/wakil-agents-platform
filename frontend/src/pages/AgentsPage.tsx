@@ -247,7 +247,11 @@ export function AgentsPage({
                       <ListChecks size={15} />
                       <span>
                         <small>الحد الأقصى للخطوات</small>
-                        <strong>{formatNumber(agent.max_steps)} خطوات</strong>
+                        <strong>
+                          {agent.unlimited_steps
+                            ? "بلا حد (حسب سياق النموذج)"
+                            : `${formatNumber(agent.max_steps)} خطوات`}
+                        </strong>
                       </span>
                     </div>
                     <div className="agent-config-item">
@@ -255,15 +259,30 @@ export function AgentsPage({
                       <span>
                         <small>ذاكرة المحادثة</small>
                         <strong>
-                          {agent.memory_enabled ? `آخر ${formatNumber(agent.memory_window)} مهام` : "معطّلة"}
+                          {agent.memory_enabled
+                            ? agent.unlimited_memory
+                              ? "بلا حد (كل المهام السابقة)"
+                              : `آخر ${formatNumber(agent.memory_window)} مهام`
+                            : "معطّلة"}
                         </strong>
                       </span>
                     </div>
                   </div>
 
                   <details className="agent-instructions">
-                    <summary>عرض تعليمات النظام</summary>
-                    <MarkdownContent content={agent.instructions} />
+                    <summary>
+                      {agent.instructions.trim()
+                        ? "عرض تعليمات النظام"
+                        : "عرض التوجيه العام"}
+                    </summary>
+                    {agent.instructions.trim() ? (
+                      <MarkdownContent content={agent.instructions} />
+                    ) : (
+                      <p className="agent-instructions-fallback">
+                        لا توجد تعليمات مخصصة لهذا الوكيل؛ يستخدم التوجيه العام العربي المدمج في
+                        منصة «وكيل» للدعم والمهام العامة.
+                      </p>
+                    )}
                   </details>
 
                   <div className="agent-card-actions">

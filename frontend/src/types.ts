@@ -37,9 +37,11 @@ export interface Agent {
   tools: string[];
   skills: string[];
   max_steps: number;
+  unlimited_steps: boolean;
   max_output_tokens: number;
   memory_enabled: boolean;
   memory_window: number;
+  unlimited_memory: boolean;
   color: AgentColor;
   icon: AgentIconName;
   created_at: string;
@@ -56,9 +58,11 @@ export interface AgentPayload {
   tools: string[];
   skills: string[];
   max_steps: number;
+  unlimited_steps: boolean;
   max_output_tokens: number;
   memory_enabled: boolean;
   memory_window: number;
+  unlimited_memory: boolean;
   color: AgentColor;
   icon: AgentIconName;
 }

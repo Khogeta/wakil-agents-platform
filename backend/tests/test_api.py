@@ -228,17 +228,259 @@ def test_agent_creation_defaults(client):
     assert agent["model"] == "demo-agent"
     assert agent["tools"] == []
     assert agent["max_steps"] == 6
+    assert agent["unlimited_steps"] is False
     assert agent["max_output_tokens"] == 0
     assert agent["memory_enabled"] is True
     assert agent["memory_window"] == 3
+    assert agent["unlimited_memory"] is False
     assert agent["color"] == "teal"
     assert agent["icon"] == "sparkles"
+
+
+def test_agent_instructions_are_optional_and_unlimited_flags_persist(client):
+    from backend.app.runtime.prompts import build_system_prompt
+    from backend.app.schemas import AgentOut
+
+    minimal = client.post("/api/agents", json={"name": "وكيل بلا تعليمات"})
+    assert minimal.status_code == 201, minimal.text
+    agent = minimal.json()
+    assert agent["instructions"] == ""
+    assert agent["unlimited_steps"] is False
+    assert agent["unlimited_memory"] is False
+    prompt = build_system_prompt(AgentOut(**agent), [], memory_block="", skills=[])
+    assert "مساعد دعم عام" in prompt
+    assert "توجيهك العام (لم يضف المستخدم تعليمات مخصصة)" in prompt
+    assert "تعليماتك المخصصة (الأولوية العليا ضمن قواعد المنصة)" not in prompt
+
+    unlimited = client.post(
+        "/api/agents",
+        json=make_agent_payload(
+            name="وكيل بلا حدود",
+            instructions="   ",
+            max_steps=3,
+            memory_window=2,
+            unlimited_steps=True,
+            unlimited_memory=True,
+        ),
+    )
+    assert unlimited.status_code == 201, unlimited.text
+    created = unlimited.json()
+    assert created["instructions"] == ""
+    assert created["max_steps"] == 3
+    assert created["unlimited_steps"] is True
+    assert created["memory_window"] == 2
+    assert created["unlimited_memory"] is True
+
+    cleared = client.patch(
+        f"/api/agents/{created['id']}",
+        json={"instructions": "", "unlimited_steps": False, "unlimited_memory": False},
+    )
+    assert cleared.status_code == 200, cleared.text
+    updated = cleared.json()
+    assert updated["instructions"] == ""
+    assert updated["unlimited_steps"] is False
+    assert updated["unlimited_memory"] is False
+
+    custom = client.patch(
+        f"/api/agents/{created['id']}",
+        json={"instructions": "  أنت وكيل مخصص للدعم الفني.  "},
+    )
+    assert custom.status_code == 200
+    assert custom.json()["instructions"] == "أنت وكيل مخصص للدعم الفني."
+
+
+def test_unlimited_steps_allows_more_tool_rounds_than_max_steps(client, monkeypatch):
+    from backend.app.runtime import graph as graph_module
+    from backend.app.runtime.providers import LLMResponse, ToolCall
+
+    client.put("/api/providers/openai", json={"api_key": "sk-test-unlimited-steps-1234"})
+    agent = client.post(
+        "/api/agents",
+        json=make_agent_payload(
+            name="وكيل خطوات بلا حد",
+            provider="openai",
+            model="gpt-6.3-astra",
+            tools=["calculator"],
+            max_steps=2,
+            unlimited_steps=True,
+            memory_enabled=False,
+            memory_window=0,
+        ),
+    ).json()
+
+    calls = {"count": 0}
+
+    class FakeAdapter:
+        async def complete(self, messages, tools):
+            calls["count"] += 1
+            if calls["count"] <= 5:
+                return LLMResponse(
+                    content="",
+                    tool_calls=[
+                        ToolCall(
+                            id=f"call_round_{calls['count']}",
+                            name="calculator",
+                            arguments={"expression": "1 + 1"},
+                        )
+                    ],
+                    input_tokens=4,
+                    output_tokens=2,
+                    model_used="gpt-6.3-astra",
+                )
+            return LLMResponse(
+                content="أنجزت المهمة بعد عدة جولات أدوات.",
+                input_tokens=4,
+                output_tokens=6,
+                model_used="gpt-6.3-astra",
+            )
+
+    monkeypatch.setattr(graph_module, "get_adapter", lambda *args, **kwargs: FakeAdapter())
+    response = client.post(
+        "/api/runs",
+        json={"agent_id": agent["id"], "task": "نفّذ خمس جولات أدوات ثم أجب."},
+    )
+    assert response.status_code == 201, response.text
+    run = response.json()
+    assert run["status"] == "completed", run.get("error")
+    assert run["llm_calls"] == 6
+    assert run["tool_calls"] == 5
+    assert len([step for step in run["steps"] if step.get("type") == "tool"]) == 5
+    llm_meta = next(step["meta"] for step in run["steps"] if step.get("type") == "llm")
+    assert llm_meta["unlimited_steps"] is True
+    assert llm_meta["tool_rounds_limit"] is None
+
+
+def test_unlimited_memory_passes_all_completed_runs(client):
+    from backend.app.repositories import create_run, get_agent, get_recent_memory_runs
+
+    agent = client.post(
+        "/api/agents",
+        json=make_agent_payload(
+            name="وكيل ذاكرة بلا حد",
+            memory_enabled=True,
+            memory_window=1,
+            unlimited_memory=True,
+            max_steps=2,
+        ),
+    ).json()
+    stored_agent = get_agent(agent["id"])
+    assert stored_agent is not None
+    for index in range(3):
+        create_run(
+            agent=stored_agent,
+            task=f"مهمة ذاكرة رقم {index + 1}",
+            status="completed",
+            final_output=f"خلاصة المهمة رقم {index + 1}",
+            error=None,
+            steps=[],
+            llm_calls=1,
+            tool_calls=0,
+            input_tokens=10,
+            output_tokens=5,
+            cost_usd=0.0,
+            duration_ms=10,
+        )
+    # تشغيل فاشل لا يدخل في الذاكرة.
+    create_run(
+        agent=stored_agent,
+        task="مهمة فاشلة",
+        status="failed",
+        final_output="",
+        error="فشل تجريبي",
+        steps=[],
+        llm_calls=0,
+        tool_calls=0,
+        input_tokens=0,
+        output_tokens=0,
+        cost_usd=0.0,
+        duration_ms=5,
+    )
+    limited = get_recent_memory_runs(agent["id"], 1)
+    assert [run.task for run in limited] == ["مهمة ذاكرة رقم 3"]
+    unlimited = get_recent_memory_runs(agent["id"], 1, unlimited=True)
+    assert [run.task for run in unlimited] == [
+        "مهمة ذاكرة رقم 1",
+        "مهمة ذاكرة رقم 2",
+        "مهمة ذاكرة رقم 3",
+    ]
+    disabled_agent = client.post(
+        "/api/agents",
+        json=make_agent_payload(
+            name="وكيل ذاكرة محدودة",
+            memory_enabled=True,
+            memory_window=1,
+            unlimited_memory=False,
+        ),
+    ).json()
+    assert get_recent_memory_runs(disabled_agent["id"], 1, unlimited=False) == []
+
+
+def test_unlimited_memory_is_injected_into_system_prompt(client, monkeypatch):
+    from backend.app.repositories import create_run, get_agent
+    from backend.app.runtime import graph as graph_module
+    from backend.app.runtime.providers import LLMResponse
+
+    client.put("/api/providers/openai", json={"api_key": "sk-test-unlimited-memory-1234"})
+    agent = client.post(
+        "/api/agents",
+        json=make_agent_payload(
+            name="وكيل ذاكرة شاملة",
+            provider="openai",
+            model="gpt-6.3-astra",
+            tools=[],
+            memory_enabled=True,
+            memory_window=1,
+            unlimited_memory=True,
+            max_steps=2,
+        ),
+    ).json()
+    stored_agent = get_agent(agent["id"])
+    assert stored_agent is not None
+    for index in range(3):
+        create_run(
+            agent=stored_agent,
+            task=f"مهمة سابقة رقم {index + 1}",
+            status="completed",
+            final_output=f"خلاصة سابقة رقم {index + 1}",
+            error=None,
+            steps=[],
+            llm_calls=1,
+            tool_calls=0,
+            input_tokens=10,
+            output_tokens=5,
+            cost_usd=0.0,
+            duration_ms=10,
+        )
+
+    captured: dict[str, str] = {}
+
+    class FakeAdapter:
+        async def complete(self, messages, tools):
+            captured["system"] = str(messages[0].get("content") or "")
+            return LLMResponse(
+                content="تمت الإجابة مع استخدام الذاكرة.",
+                input_tokens=3,
+                output_tokens=5,
+                model_used="gpt-6.3-astra",
+            )
+
+    monkeypatch.setattr(graph_module, "get_adapter", lambda *args, **kwargs: FakeAdapter())
+    response = client.post(
+        "/api/runs",
+        json={"agent_id": agent["id"], "task": "مهمة جديدة"},
+    )
+    assert response.status_code == 201, response.text
+    run = response.json()
+    assert run["status"] == "completed", run.get("error")
+    assert "ذاكرة الجلسة" in captured["system"]
+    for index in range(1, 4):
+        assert f"مهمة سابقة رقم {index}" in captured["system"]
+        assert f"خلاصة سابقة رقم {index}" in captured["system"]
 
 
 def test_agent_validation_rejects_invalid_configuration(client):
     cases = [
         make_agent_payload(name="ا"),
-        make_agent_payload(instructions="قصيرة"),
         make_agent_payload(provider="unknown-provider"),
         make_agent_payload(provider="openai", model="bad model"),
         make_agent_payload(model="gpt-4o"),  # نموذج لا يتبع المزوّد التجريبي

@@ -26,9 +26,15 @@ def _agent_from_row(row: sqlite3.Row) -> AgentOut:
         tools=json.loads(row["tools"]),
         skills=json.loads(row["skills"]) if "skills" in row.keys() and row["skills"] else [],
         max_steps=row["max_steps"],
+        unlimited_steps=(
+            bool(row["unlimited_steps"]) if "unlimited_steps" in row.keys() else False
+        ),
         max_output_tokens=row["max_output_tokens"] if "max_output_tokens" in row.keys() else 0,
         memory_enabled=bool(row["memory_enabled"]),
         memory_window=row["memory_window"],
+        unlimited_memory=(
+            bool(row["unlimited_memory"]) if "unlimited_memory" in row.keys() else False
+        ),
         color=row["color"],
         icon=row["icon"],
         created_at=row["created_at"],
@@ -117,9 +123,9 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
             """
             INSERT INTO agents (
                 id, name, description, instructions, provider, model, tools, skills,
-                max_steps, max_output_tokens, memory_enabled, memory_window, color, icon,
-                created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                max_steps, unlimited_steps, max_output_tokens, memory_enabled, memory_window,
+                unlimited_memory, color, icon, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 agent_id,
@@ -131,9 +137,11 @@ def create_agent(payload: AgentCreate, *, agent_id: str | None = None) -> AgentO
                 json.dumps(payload.tools, ensure_ascii=False),
                 json.dumps(payload.skills, ensure_ascii=False),
                 payload.max_steps,
+                int(payload.unlimited_steps),
                 payload.max_output_tokens,
                 int(payload.memory_enabled),
                 payload.memory_window,
+                int(payload.unlimited_memory),
                 payload.color,
                 payload.icon,
                 timestamp,
@@ -157,8 +165,9 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
             """
             UPDATE agents SET
                 name = ?, description = ?, instructions = ?, provider = ?, model = ?,
-                tools = ?, skills = ?, max_steps = ?, max_output_tokens = ?,
-                memory_enabled = ?, memory_window = ?, color = ?, icon = ?, updated_at = ?
+                tools = ?, skills = ?, max_steps = ?, unlimited_steps = ?,
+                max_output_tokens = ?, memory_enabled = ?, memory_window = ?,
+                unlimited_memory = ?, color = ?, icon = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -170,9 +179,11 @@ def update_agent(agent_id: str, payload: AgentUpdate) -> AgentOut | None:
                 json.dumps(merged["tools"], ensure_ascii=False),
                 json.dumps(merged.get("skills") or [], ensure_ascii=False),
                 merged["max_steps"],
+                int(bool(merged.get("unlimited_steps"))),
                 merged["max_output_tokens"],
                 int(merged["memory_enabled"]),
                 merged["memory_window"],
+                int(bool(merged.get("unlimited_memory"))),
                 merged["color"],
                 merged["icon"],
                 merged["updated_at"],
@@ -229,8 +240,8 @@ def create_run(
     snapshot = agent.model_dump(
         include={
             "id", "name", "description", "instructions", "provider", "model",
-            "tools", "skills", "max_steps", "max_output_tokens",
-            "memory_enabled", "memory_window",
+            "tools", "skills", "max_steps", "unlimited_steps", "max_output_tokens",
+            "memory_enabled", "memory_window", "unlimited_memory",
         }
     )
     with get_db() as conn:
@@ -404,17 +415,33 @@ def clear_run_feedback(run_id: int) -> RunOut | None:
     return get_run(run_id)
 
 
-def get_recent_memory_runs(agent_id: str, window: int) -> list[RunOut]:
-    """آخر المهام الناجحة للوكيل لاستخدامها كذاكرة قصيرة المدى."""
-    if window <= 0:
+def get_recent_memory_runs(
+    agent_id: str,
+    window: int,
+    *,
+    unlimited: bool = False,
+) -> list[RunOut]:
+    """آخر المهام الناجحة للوكيل لاستخدامها كذاكرة قصيرة المدى.
+
+    عند ``unlimited=True`` تُعاد جميع مهام الوكيل الناجحة دون حد من التطبيق؛
+    الحد العملي يصبح نافذة سياق النموذج نفسه.
+    """
+    if not unlimited and window <= 0:
         return []
     with get_db() as conn:
-        rows = conn.execute(
-            _RUN_SELECT
-            + " WHERE agent_id = ? AND status = 'completed' ORDER BY id DESC LIMIT ?",
-            (agent_id, window),
-        ).fetchall()
-    return [_run_from_row(row) for row in reversed(rows)]
+        if unlimited:
+            rows = conn.execute(
+                _RUN_SELECT
+                + " WHERE agent_id = ? AND status = 'completed' ORDER BY id ASC",
+                (agent_id,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                _RUN_SELECT
+                + " WHERE agent_id = ? AND status = 'completed' ORDER BY id DESC LIMIT ?",
+                (agent_id, window),
+            ).fetchall()
+    return [_run_from_row(row) for row in (rows if unlimited else reversed(rows))]
 
 
 def get_stats() -> StatsOut:

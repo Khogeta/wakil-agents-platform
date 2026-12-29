@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
+  AlertTriangle,
   Calculator,
+  Check,
   ChevronDown,
   Database,
   FilePlus,
@@ -64,9 +66,11 @@ const EMPTY_FORM: AgentPayload = {
   tools: ["file_reader"],
   skills: [],
   max_steps: 6,
+  unlimited_steps: false,
   max_output_tokens: 0,
   memory_enabled: true,
   memory_window: 3,
+  unlimited_memory: false,
   color: "teal",
   icon: "sparkles",
 };
@@ -197,9 +201,11 @@ export function AgentFormModal({
         tools: [...agent.tools],
         skills: [...(agent.skills ?? [])],
         max_steps: agent.max_steps,
+        unlimited_steps: Boolean(agent.unlimited_steps),
         max_output_tokens: agent.max_output_tokens ?? 0,
         memory_enabled: agent.memory_enabled,
         memory_window: agent.memory_window,
+        unlimited_memory: Boolean(agent.unlimited_memory),
         color: agent.color,
         icon: agent.icon,
       });
@@ -295,10 +301,6 @@ export function AgentFormModal({
     const model = form.model.trim();
     if (name.length < 2) {
       setError("اسم الوكيل مطلوب، ويجب ألا يقل عن حرفين.");
-      return;
-    }
-    if (instructions.length < 10) {
-      setError("تعليمات الوكيل مطلوبة، ويجب ألا تقل عن 10 أحرف.");
       return;
     }
     if (!model) {
@@ -561,17 +563,20 @@ export function AgentFormModal({
               </div>
             </div>
             <div className="field">
-              <label htmlFor="agent-instructions">تعليمات النظام</label>
+              <label htmlFor="agent-instructions">تعليمات النظام (اختيارية)</label>
               <textarea
                 id="agent-instructions"
                 className="text-area"
                 rows={6}
                 value={form.instructions}
                 onChange={(event) => set("instructions", event.target.value)}
-                placeholder="أنت وكيل متخصص في… ابدأ دائماً بـ… اعتمد على مخرجات الأدوات ولا تختلق…"
+                placeholder="اتركها فارغة لاستخدام التوجيه العام العربي من «وكيل»، أو أضف تعليمات مخصصة مثل: أنت وكيل متخصص في… ابدأ دائماً بـ…"
                 maxLength={8000}
               />
-              <span className="field-hint">{form.instructions.length}/8000</span>
+              <span className="field-hint instructions-optional-hint">
+                إذا تُركت فارغة يستخدم الوكيل توجيهاً عاماً مناسباً للدعم والمهام العامة.{" "}
+                <bdi>{form.instructions.length}/8000</bdi>
+              </span>
             </div>
             {form.instructions.trim().length > 20 && (
               <details className="instructions-preview">
@@ -773,7 +778,24 @@ export function AgentFormModal({
             <div className="range-field">
               <div className="range-head">
                 <label htmlFor="agent-max-steps">الحد الأقصى لخطوات التنفيذ</label>
-                <span className="range-value">{form.max_steps} خطوات</span>
+                <div className="limit-head-actions">
+                  <span className="range-value">
+                    {form.unlimited_steps ? "بلا حد" : `${form.max_steps} خطوات`}
+                  </span>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={form.unlimited_steps}
+                    className={`unlimited-check ${form.unlimited_steps ? "is-on" : ""}`}
+                    onClick={() => set("unlimited_steps", !form.unlimited_steps)}
+                    title="السماح للوكيل باستخدام الأدوات دون حد ثابت من التطبيق"
+                  >
+                    <span className="unlimited-check-box">
+                      {form.unlimited_steps && <Check size={12} />}
+                    </span>
+                    بلا حد
+                  </button>
+                </div>
               </div>
               <input
                 id="agent-max-steps"
@@ -782,9 +804,19 @@ export function AgentFormModal({
                 max={12}
                 step={1}
                 value={form.max_steps}
+                disabled={form.unlimited_steps}
                 onChange={(event) => set("max_steps", Number(event.target.value))}
               />
-              <p className="field-hint">أقصى عدد جولات لاستخدام الأدوات قبل صياغة الإجابة النهائية.</p>
+              <p className="field-hint">
+                أقصى عدد جولات لاستخدام الأدوات قبل صياغة الإجابة النهائية.
+              </p>
+              {form.unlimited_steps && (
+                <p className="unlimited-warning" role="note">
+                  <AlertTriangle size={13} />
+                  لن يفرض التطبيق حداً على جولات الأدوات؛ سيستمر الوكيل حتى يقرر التوقف أو يصل
+                  إلى حد سياق النموذج. قد يطيل هذا التنفيذ ويستهلك رموزاً وتكلفة أكبر.
+                </p>
+              )}
             </div>
 
             <div className="range-field output-limit-field">
@@ -849,7 +881,26 @@ export function AgentFormModal({
               <div className="range-field range-sub">
                 <div className="range-head">
                   <label htmlFor="agent-memory-window">نافذة الذاكرة</label>
-                  <span className="range-value">{form.memory_window} مهام سابقة</span>
+                  <div className="limit-head-actions">
+                    <span className="range-value">
+                      {form.unlimited_memory
+                        ? "بلا حد"
+                        : `${form.memory_window} مهام سابقة`}
+                    </span>
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={form.unlimited_memory}
+                      className={`unlimited-check ${form.unlimited_memory ? "is-on" : ""}`}
+                      onClick={() => set("unlimited_memory", !form.unlimited_memory)}
+                      title="تمرير جميع مهام الوكيل السابقة بدلاً من آخر عدد محدود"
+                    >
+                      <span className="unlimited-check-box">
+                        {form.unlimited_memory && <Check size={12} />}
+                      </span>
+                      بلا حد
+                    </button>
+                  </div>
                 </div>
                 <input
                   id="agent-memory-window"
@@ -858,9 +909,17 @@ export function AgentFormModal({
                   max={10}
                   step={1}
                   value={form.memory_window}
+                  disabled={form.unlimited_memory}
                   onChange={(event) => set("memory_window", Number(event.target.value))}
                 />
                 <p className="field-hint">عدد المهام السابقة التي تُمرَّر إلى النموذج.</p>
+                {form.unlimited_memory && (
+                  <p className="unlimited-warning" role="note">
+                    <AlertTriangle size={13} />
+                    ستُمرَّر جميع مهام الوكيل الناجحة السابقة إلى النموذج بدلاً من آخر عدد محدد؛
+                    قد يستهلك ذلك نافذة السياق بسرعة ويزيد الرموز والتكلفة.
+                  </p>
+                )}
               </div>
             )}
           </section>

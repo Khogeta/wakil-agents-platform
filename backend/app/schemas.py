@@ -55,16 +55,21 @@ class SkillBase(BaseModel):
 class AgentBase(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     description: str = Field(default="", max_length=240)
-    instructions: str = Field(min_length=10, max_length=8000)
+    # تعليمات النظام اختيارية؛ عند تركها فارغة يستخدم «وكيل» توجيهاً عاماً عربياً مناسباً.
+    instructions: str = Field(default="", max_length=8000)
     provider: str = Field(default="demo", max_length=40)
     model: str = Field(default="demo-agent", max_length=120)
     tools: list[str] = Field(default_factory=list, max_length=12)
     skills: list[str] = Field(default_factory=list, max_length=12)
     max_steps: int = Field(default=6, ge=1, le=12)
+    # عند التفعيل لا يفرض التطبيق حداً على جولات الأدوات؛ الحد العملي هو سياق النموذج نفسه.
+    unlimited_steps: bool = False
     # سقف رموز الإخراج لكل استدعاء؛ صفر يعني استخدام السقف التلقائي للمزوّد والنموذج.
     max_output_tokens: int = Field(default=0, ge=0, le=MAX_OUTPUT_TOKENS)
     memory_enabled: bool = True
     memory_window: int = Field(default=3, ge=0, le=10)
+    # عند التفعيل تُمرَّر جميع مهام الوكيل الناجحة دون حد من التطبيق (يحدّه سياق النموذج).
+    unlimited_memory: bool = False
     color: AgentColor = "teal"
     icon: AgentIcon = "sparkles"
 
@@ -91,17 +96,24 @@ class AgentCreate(AgentBase):
 class AgentUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=60)
     description: str | None = Field(default=None, max_length=240)
-    instructions: str | None = Field(default=None, min_length=10, max_length=8000)
+    instructions: str | None = Field(default=None, max_length=8000)
     provider: str | None = Field(default=None, max_length=40)
     model: str | None = Field(default=None, max_length=120)
     tools: list[str] | None = Field(default=None, max_length=12)
     skills: list[str] | None = Field(default=None, max_length=12)
     max_steps: int | None = Field(default=None, ge=1, le=12)
+    unlimited_steps: bool | None = None
     max_output_tokens: int | None = Field(default=None, ge=0, le=MAX_OUTPUT_TOKENS)
     memory_enabled: bool | None = None
     memory_window: int | None = Field(default=None, ge=0, le=10)
+    unlimited_memory: bool | None = None
     color: AgentColor | None = None
     icon: AgentIcon | None = None
+
+    @field_validator("name", "description", "instructions", "provider", "model")
+    @classmethod
+    def _strip_optional_text(cls, value: str | None) -> str | None:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("tools", "skills")
     @classmethod

@@ -41,6 +41,10 @@ TOOL_TITLES_FALLBACK = {
 }
 
 
+# حد تقني مرتفع جداً عند تفعيل "خطوات بلا حد": عملياً يتوقف النموذج بحدود سياقه أو بإجابته.
+UNLIMITED_STEP_RECURSION_LIMIT = 100_000
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -302,6 +306,7 @@ async def execute_agent(
             tool_schemas.append(external_map[name].openai_schema())
     prompt_tools: list[Any] = [*tools, *(_PromptTool(spec.runtime_name, spec.title_ar) for spec in external_map.values())]
     output_limit = output_token_limit(agent.provider, agent.model, agent.max_output_tokens)
+    unlimited_steps = bool(getattr(agent, "unlimited_steps", False))
 
     try:
         adapter = get_adapter(agent.provider, agent.model, agent.max_output_tokens)
@@ -344,7 +349,7 @@ async def execute_agent(
         started = time.perf_counter()
         steps = list(state.get("steps", []))
         tool_rounds = state.get("tool_rounds", 0)
-        offer_tools = tool_rounds < agent.max_steps
+        offer_tools = unlimited_steps or tool_rounds < agent.max_steps
         try:
             response = await adapter.complete(
                 state["messages"],
@@ -397,7 +402,8 @@ async def execute_agent(
             "input_tokens": response.input_tokens,
             "output_tokens": response.output_tokens,
             "cost_usd": round(response.cost_usd, 8),
-            "tool_rounds_limit": agent.max_steps,
+            "tool_rounds_limit": None if unlimited_steps else agent.max_steps,
+            "unlimited_steps": unlimited_steps,
             "tools_offered": offer_tools,
             "skills": [skill.id for skill in mounted_skills],
         }
@@ -859,7 +865,13 @@ async def execute_agent(
     try:
         final_state = await graph.ainvoke(
             initial_state,
-            config={"recursion_limit": max(10, 2 * agent.max_steps + 8)},
+            config={
+                "recursion_limit": (
+                    UNLIMITED_STEP_RECURSION_LIMIT
+                    if unlimited_steps
+                    else max(10, 2 * agent.max_steps + 8)
+                )
+            },
         )
     except Exception as exc:
         logger.exception("LangGraph execution crashed")

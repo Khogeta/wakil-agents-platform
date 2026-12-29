@@ -35,8 +35,8 @@
 
 ## أبرز القدرات
 
-- **محرّك تنفيذ LangGraph**: تفكير النموذج ← تنفيذ الأدوات عند الطلب ← إجابة نهائية، مع حدّ أقصى للخطوات (`max_steps`).
-- **إدارة كاملة للوكلاء**: إنشاء وتعديل وحذف، مع المزوّد والنموذج والتعليمات والأدوات والمهارات والذاكرة واللون والأيقونة.
+- **محرّك تنفيذ LangGraph**: تفكير النموذج ← تنفيذ الأدوات عند الطلب ← إجابة نهائية، مع حدّ أقصى للخطوات (`max_steps`) أو خيار **خطوات بلا حد** يترك المجال للنموذج حتى حدود سياقه.
+- **إدارة كاملة للوكلاء**: إنشاء وتعديل وحذف، مع المزوّد والنموذج وتعليمات اختيارية (يُستخدم توجيه عام عربي عند تركها فارغة) والأدوات والمهارات والذاكرة (مع خيار **ذاكرة بلا حد**) واللون والأيقونة.
 - **مزوّدون متعددون**: المحاكي التجريبي الجاهز دائماً، وسحابيون OpenAI وAnthropic (Claude) وDeepSeek وGrok وOpenRouter، ومحليون Ollama / LM Studio. المفاتيح تُدار من التطبيق وتُحفظ محلياً ومقنّعة (آخر 4 أحرف فقط).
 - **سبع أدوات أصلية**: `calculator`، `database_lookup`، `file_reader`، `file_create`، `file_edit`، `document_search`، و`screen_capture` (التقاط الشاشة وإرسالها بصرياً للنموذج) بمخططات JSON Schema وضوابط صلاحيات؛ وأداتا إنشاء الملفات وتعديلها تتطلبان موافقة بشرية صريحة.
 - **تكاملات خارجية (MCP و REST)**: اكتشاف أدوات MCP تلقائياً عبر Streamable HTTP، وواجهات REST بمخطط مدخلات، مع **OAuth في المتصفح** (تسجيل تلقائي DCR أو Client ID/Secret يدوي) وموافقة بشرية للعمليات الحساسة.
@@ -395,9 +395,11 @@ Content-Type: application/json
   "tools": ["calculator"],
   "skills": ["calculation_check"],
   "max_steps": 4,
+  "unlimited_steps": false,
   "max_output_tokens": 0,
   "memory_enabled": true,
   "memory_window": 3,
+  "unlimited_memory": false,
   "color": "amber",
   "icon": "calculator"
 }
@@ -417,7 +419,9 @@ Content-Type: application/json
 
 يعيد `RunOut` الحقول `status` و`final_output` و`steps` و`llm_calls` و`tool_calls` و`input_tokens` و`output_tokens` و`cost_usd` و`duration_ms` و`output_truncated` و`feedback` (تقييم المستخدم إن وُجد: `rating` و`note` و`updated_at`) و`pending_approval` (يحوي `tool_name` و`tool_title` و`integration_id` و`integration_name` و`integration_kind` و`arguments` و`reason` و`requested_at`، ولأدوات الملفات `files_dir` و`integration_kind="builtin"`)، إضافة إلى `workflow_run_id` و`workflow_step_index` عند تنفيذ المهمة كمهمة فرعية ضمن تدفق. أثناء انتظار الموافقة يعيد `POST /api/runs` حالة `awaiting_approval` فوراً، ثم يُستأنف التنفيذ نفسه عبر `/approval`؛ القرار المكرر يعيد `409` وغير الموجود `404`.
 
-حدود التحقق: الاسم 2–60 حرفاً، التعليمات 10–8000 حرف، الأدوات والمهارات حتى 12 لكل منهما، `max_steps` 1–12، `max_output_tokens` 0–32768، `memory_window` 0–10، ونص المهمة حتى 4000 حرف. الخطأ `422` يعيد رسالة عربية تحدد الحقول.
+حدود التحقق: الاسم 2–60 حرفاً، التعليمات اختيارية حتى 8000 حرف، الأدوات والمهارات حتى 12 لكل منهما، `max_steps` 1–12، `max_output_tokens` 0–32768، `memory_window` 0–10، ونص المهمة حتى 4000 حرف. الخطأ `422` يعيد رسالة عربية تحدد الحقول.
+
+**تعليمات اختيارية وحدود بلا حد**: يمكن إنشاء الوكيل أو تعديله دون `instructions`؛ عند تركها فارغة يُستخدم توجيه عام عربي مدمج مناسب للدعم والمهام العامة. كما يمكن تفعيل `unlimited_steps=true` لإلغاء سقف جولات الأدوات الذي يفرضه التطبيق، و`unlimited_memory=true` لتمرير جميع مهام الوكيل الناجحة السابقة بدلاً من `memory_window` فقط. في الحالتين يبقى الحد العملي هو نافذة سياق النموذج المختار؛ قد يطيل ذلك التنفيذ ويستهلك رموزاً وتكلفة أكبر، ولذلك يعرض نموذج تحرير الوكيل تحذيراً بجانب كل خيار. تبقى قيم `max_steps` و`memory_window` محفوظة كقيم احتياطية عند تعطيل الخيار.
 
 </details>
 
@@ -428,7 +432,7 @@ Content-Type: application/json
 
 - **`tool`**: `tool` و`input` و`output_preview`، وفي `meta` الحقول `outcome` وبيانات التكامل و`approval` (`approved`/`rejected`/`not_required`) و`note`، ولـ `document_search` قائمة `meta.citations`، ولـ `screen_capture` قائمة `meta.images` بمراجع الصور الملتقطة.
 - **`approval`**: `tool` و`input` و`meta.tool_call_id` و`meta.approval` (`pending`/`approved`/`rejected`) وبيانات التكامل و`note`.
-- **`llm`**: `meta` يتضمن النموذج و`skills` و`skills_skipped` و`max_output_tokens` و`finish_reason` و`truncated` و`output_cap_adjusted`.
+- **`llm`**: `meta` يتضمن النموذج و`skills` و`skills_skipped` و`max_output_tokens` و`finish_reason` و`truncated` و`output_cap_adjusted` و`unlimited_steps`، وتكون `tool_rounds_limit` مساوية لـ `null` عند تفعيل خطوات بلا حد.
 
 </details>
 
@@ -504,7 +508,7 @@ Content-Type: application/json
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-تغطي **236 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
+تغطي **240 اختباراً** معزولة (قاعدة بيانات مؤقتة ومفاتيح بيئة معطّلة):
 
 - `test_tools.py` — الأدوات الأصلية السبع وصلاحياتها وحدودها وتقليم مخرجاتها.
 - `test_screen_capture.py` — أداة التقاط الشاشة: باني PNG، حفظ ملفات فريدة، الإرفاق البصري، اختيار الشاشات، تشغيلها من الوضع التجريبي، وحقن الصورة في رسائل النموذج.
