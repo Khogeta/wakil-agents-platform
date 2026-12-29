@@ -1093,3 +1093,30 @@ class StorageOpenOut(BaseModel):
     target: str
     path: str
     message: str
+
+
+class UpdateCheckOut(BaseModel):
+    """نتيجة فحص تحديثات التطبيق من GitHub Releases دون أي أسرار."""
+
+    current_version: str
+    latest_version: str | None = None
+    update_available: bool = False
+    release_url: str | None = None
+    release_name: str | None = None
+    release_notes: str = ""
+    published_at: str | None = None
+    asset_name: str | None = None
+    asset_size: int = 0
+    has_checksum: bool = False
+    asset_url: str | None = None
+    checksum_url: str | None = None
+    install_supported: bool = False
+    checked_at: str
+    error: str | None = None
+
+
+class UpdateInstallOut(BaseModel):
+    status: Literal["started"] = "started"
+    version: str
+    sha256: str
+    message: str

@@ -801,3 +801,28 @@ export interface StorageOpenResult {
   path: string;
   message: string;
 }
+
+export interface UpdateCheck {
+  current_version: string;
+  latest_version: string | null;
+  update_available: boolean;
+  release_url: string | null;
+  release_name: string | null;
+  release_notes: string;
+  published_at: string | null;
+  asset_name: string | null;
+  asset_size: number;
+  has_checksum: boolean;
+  asset_url: string | null;
+  checksum_url: string | null;
+  install_supported: boolean;
+  checked_at: string;
+  error: string | null;
+}
+
+export interface UpdateInstallResult {
+  status: "started" | string;
+  version: string;
+  sha256: string;
+  message: string;
+}

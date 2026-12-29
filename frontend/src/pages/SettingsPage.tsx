@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Archive,
   Camera,
+  CheckCircle2,
   Database,
+  Download,
   ExternalLink,
   FileText,
   FolderOpen,
@@ -11,11 +13,15 @@ import {
   Info,
   Loader2,
   Puzzle,
+  RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
+  Sparkles,
 } from "lucide-react";
-import type { StorageInfo, StorageOpenTarget, StorageSettingsPayload } from "../types";
+import type { StorageInfo, StorageOpenTarget, StorageSettingsPayload, UpdateCheck } from "../types";
 import { api, ApiError } from "../lib/api";
+import { formatDateTime } from "../lib/format";
 
 type EditableKey =
   | "files_dir"
@@ -127,10 +133,53 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
   const [resetting, setResetting] = useState(false);
   const [opening, setOpening] = useState<StorageOpenTarget | null>(null);
   const [error, setError] = useState("");
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheck | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateInstalling, setUpdateInstalling] = useState(false);
+  const [updateError, setUpdateError] = useState("");
+  const [updateInstallMessage, setUpdateInstallMessage] = useState("");
 
   useEffect(() => {
     if (storage) setDraft(storageDraft(storage));
   }, [storage]);
+
+  const checkUpdates = useCallback(async (force = false) => {
+    setUpdateChecking(true);
+    setUpdateError("");
+    try {
+      const result = await api.checkUpdates(force);
+      setUpdateInfo(result);
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "تعذّر فحص التحديثات. تحقق من الاتصال ثم أعد المحاولة.";
+      setUpdateError(message);
+    } finally {
+      setUpdateChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void checkUpdates(false);
+  }, [checkUpdates]);
+
+  const handleInstallUpdate = async () => {
+    if (updateInstalling || updateChecking) return;
+    setUpdateInstalling(true);
+    setUpdateError("");
+    setUpdateInstallMessage("");
+    try {
+      const result = await api.installUpdate();
+      setUpdateInstallMessage(result.message);
+      notify(result.message, "success");
+    } catch (err) {
+      const message =
+        err instanceof ApiError ? err.message : "تعذّر بدء تثبيت التحديث. حاول مرة أخرى.";
+      setUpdateError(message);
+      notify(message, "error");
+    } finally {
+      setUpdateInstalling(false);
+    }
+  };
 
   const dirtyKeys = useMemo(() => {
     if (!storage) return [] as EditableKey[];
@@ -281,6 +330,166 @@ export function SettingsPage({ storage, onUpdated, notify }: SettingsPageProps) 
             لكنه <b>لا ينقل الملفات الموجودة تلقائياً</b>؛ انقلها يدوياً إن أردت أن تجدها في
             الموقع الجديد. أدخل مساراً مطلقاً على جهازك.
           </p>
+        </section>
+
+        <section className="settings-section" aria-label="تحديثات التطبيق">
+          <div className="settings-section-head settings-section-head-row">
+            <div>
+              <h2>
+                <RefreshCw size={17} /> تحديثات التطبيق
+              </h2>
+              <p>
+                يفحص «وكيل» أحدث إصدار منشور على GitHub، وينزّل نسخة Windows الجديدة ويتحقق من
+                بصمة SHA-256 ثم يستبدل التطبيق ويعيد تشغيله تلقائياً دون فقدان بياناتك.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => void checkUpdates(true)}
+              disabled={updateChecking || updateInstalling}
+            >
+              {updateChecking ? (
+                <Loader2 size={15} className="spin" />
+              ) : (
+                <RefreshCw size={15} />
+              )}
+              التحقق من التحديثات
+            </button>
+          </div>
+
+          <div
+            className={`settings-update-card ${
+              updateInfo?.update_available ? "has-update" : ""
+            }`}
+          >
+            <div className="settings-update-top">
+              <div className="settings-update-version">
+                <span className="settings-update-icon">
+                  {updateInfo?.update_available ? <Sparkles size={18} /> : <ShieldCheck size={18} />}
+                </span>
+                <div>
+                  <strong>الإصدار الحالي: v{updateInfo?.current_version ?? "1.0.0"}</strong>
+                  <small>
+                    {updateInfo?.checked_at
+                      ? `آخر فحص: ${formatDateTime(updateInfo.checked_at)}`
+                      : updateChecking
+                        ? "جارٍ فحص التحديثات…"
+                        : "لم يُفحص بعد"}
+                  </small>
+                </div>
+              </div>
+              {updateInfo && !updateInfo.error && (
+                <span
+                  className={`settings-update-badge ${
+                    updateInfo.update_available ? "is-available" : "is-current"
+                  }`}
+                >
+                  {updateInfo.update_available ? (
+                    <Sparkles size={12} />
+                  ) : (
+                    <CheckCircle2 size={12} />
+                  )}
+                  {updateInfo.update_available
+                    ? `يتوفر v${updateInfo.latest_version}`
+                    : "محدّث"}
+                </span>
+              )}
+            </div>
+
+            {updateChecking && !updateInfo && (
+              <p className="settings-update-loading" role="status">
+                <Loader2 size={15} className="spin" /> جارٍ التحقق من أحدث إصدار على GitHub…
+              </p>
+            )}
+
+            {updateError && (
+              <p className="settings-update-error" role="alert">
+                <AlertTriangle size={14} /> {updateError}
+              </p>
+            )}
+
+            {updateInfo?.error && !updateError && (
+              <p className="settings-update-error" role="alert">
+                <AlertTriangle size={14} /> {updateInfo.error}
+              </p>
+            )}
+
+            {updateInfo && !updateInfo.error && updateInfo.update_available && (
+              <div className="settings-update-body">
+                <div className="settings-update-release">
+                  <strong>{updateInfo.release_name || `الإصدار v${updateInfo.latest_version}`}</strong>
+                  {updateInfo.published_at && (
+                    <span>نُشر {formatDateTime(updateInfo.published_at)}</span>
+                  )}
+                  {updateInfo.asset_size > 0 && (
+                    <span>
+                      حجم الملف {(updateInfo.asset_size / (1024 * 1024)).toFixed(1)} م.ب
+                    </span>
+                  )}
+                </div>
+                {updateInfo.release_notes && (
+                  <pre className="settings-update-notes" dir="auto">
+                    {updateInfo.release_notes}
+                  </pre>
+                )}
+                {updateInstallMessage ? (
+                  <div className="settings-update-success" role="status">
+                    <CheckCircle2 size={16} /> {updateInstallMessage}
+                  </div>
+                ) : (
+                  <div className="settings-update-actions">
+                    {updateInfo.install_supported ? (
+                      updateInfo.has_checksum ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-small"
+                          onClick={() => void handleInstallUpdate()}
+                          disabled={updateInstalling}
+                        >
+                          {updateInstalling ? (
+                            <Loader2 size={15} className="spin" />
+                          ) : (
+                            <Download size={15} />
+                          )}
+                          {updateInstalling
+                            ? "جارٍ تنزيل التحديث والتحقق منه…"
+                            : `تحديث الآن إلى v${updateInfo.latest_version}`}
+                        </button>
+                      ) : (
+                        <span className="settings-update-hint">
+                          <AlertTriangle size={14} /> ملف التحقق SHA-256 غير متوفر لهذا
+                          الإصدار؛ نزّل التحديث يدوياً من صفحة الإصدار.
+                        </span>
+                      )
+                    ) : (
+                      <span className="settings-update-hint">
+                        <Info size={14} /> التحديث الذاتي متاح فقط لنسخة Windows المغلّفة
+                        (Wakil.exe). نزّل الإصدار الجديد من صفحة الإصدار.
+                      </span>
+                    )}
+                    {updateInfo.release_url && (
+                      <a
+                        className="btn btn-ghost btn-small"
+                        href={updateInfo.release_url}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                      >
+                        <ExternalLink size={15} /> فتح صفحة الإصدار
+                      </a>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {updateInfo && !updateInfo.error && !updateInfo.update_available && (
+              <p className="settings-update-current-note">
+                <ShieldCheck size={15} /> أنت تستخدم أحدث إصدار متاح. الفحص يستخدم معلومات
+                عامة من GitHub فقط ولا يرسل أي بيانات من مساحة عملك.
+              </p>
+            )}
+          </div>
         </section>
 
         <section className="settings-section" aria-label="مجلدات قابلة للتغيير">

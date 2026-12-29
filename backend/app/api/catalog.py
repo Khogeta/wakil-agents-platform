@@ -22,6 +22,7 @@ from ..runtime.providers import (
     provider_catalog,
     provider_catalog_item,
 )
+from ..version import APP_VERSION
 from ..storage_settings import (
     StorageSettingsError,
     get_workspace_paths,
@@ -49,7 +50,7 @@ _MAX_CUSTOM_MODELS = 64
 
 @router.get("/health", response_model=HealthOut, summary="فحص جاهزية الخدمة")
 def api_health() -> HealthOut:
-    return HealthOut(status="ok", app="وكيل", version="0.1.0", database="sqlite", demo_ready=True)
+    return HealthOut(status="ok", app="وكيل", version=APP_VERSION, database="sqlite", demo_ready=True)
 
 
 def _storage_out() -> StorageOut:

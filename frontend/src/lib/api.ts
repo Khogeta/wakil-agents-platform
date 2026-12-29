@@ -33,6 +33,8 @@ import type {
   StorageOpenTarget,
   StorageSettingsPayload,
   ToolInfo,
+  UpdateCheck,
+  UpdateInstallResult,
   Workflow,
   WorkflowPayload,
   WorkflowRun,
@@ -92,6 +94,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ target }),
     }),
+  checkUpdates: (force = false) =>
+    request<UpdateCheck>(`/updates/check${force ? "?force=true" : ""}`),
+  installUpdate: () => request<UpdateInstallResult>("/updates/install", { method: "POST" }),
   agents: () => request<Agent[]>("/agents"),
   createAgent: (payload: AgentPayload) =>
     request<Agent>("/agents", { method: "POST", body: JSON.stringify(payload) }),

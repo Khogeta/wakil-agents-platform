@@ -24,6 +24,7 @@ from .api import (
     monitoring,
     runs,
     skills,
+    updates,
     workflows,
 )
 from .business_data import ensure_business_db
@@ -31,6 +32,7 @@ from .config import get_settings
 from .db import init_db
 from .monitoring import start_metrics_scheduler, stop_metrics_scheduler
 from .seed import seed_agents, seed_demo_runs, seed_workflows_and_evaluations
+from .version import APP_VERSION
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 logger = logging.getLogger("wakil.app")
@@ -73,7 +75,7 @@ def create_app() -> FastAPI:
             "منصة عربية لبناء وإدارة وكلاء الذكاء الاصطناعي: محرّك تنفيذ مبني على LangGraph، "
             "أدوات مهيكلة، سجل تنفيذ كامل، وتتبّع للرموز والتكلفة التقديرية."
         ),
-        version="0.1.0",
+        version=APP_VERSION,
         lifespan=lifespan,
     )
     app.add_middleware(
@@ -97,6 +99,7 @@ def create_app() -> FastAPI:
     app.include_router(workflows.orchestrations_router)
     app.include_router(evaluations.router)
     app.include_router(history.router)
+    app.include_router(updates.router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

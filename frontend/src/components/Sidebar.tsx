@@ -97,7 +97,7 @@ const NAV_ITEMS: { name: RouteName; label: string; icon: typeof Bot; hint: strin
   { name: "monitoring", label: "المراقبة", icon: BarChart3, hint: "لوحات الأداء والجودة والكلفة وتكامل Langfuse" },
   { name: "tools", label: "الأدوات", icon: Wrench, hint: "استعرض سجل الأدوات وصلاحياتها" },
   { name: "providers", label: "المزوّدون", icon: PlugZap, hint: "أدخل مفاتيح API واضبط نماذج Ollama وLM Studio المحلية" },
-  { name: "settings", label: "الإعدادات", icon: Settings, hint: "مواقع ملفات المعرفة والنسخ الاحتياطية ولقطات الشاشة والمستندات" },
+  { name: "settings", label: "الإعدادات", icon: Settings, hint: "مواقع الملفات وتحديثات التطبيق" },
 ];
 
 export function Sidebar({

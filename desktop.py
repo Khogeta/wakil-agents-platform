@@ -253,6 +253,20 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     storage = Path(tempfile.gettempdir()) / "wakil-poc-webview"
                 storage.mkdir(parents=True, exist_ok=True)
+                from backend.app.updates import register_shutdown_handler
+
+                shutdown_event = threading.Event()
+                register_shutdown_handler(shutdown_event.set)
+
+                def _watch_update_shutdown() -> None:
+                    shutdown_event.wait()
+                    time.sleep(0.3)
+                    for window in list(getattr(webview, "windows", []) or []):
+                        try:
+                            window.destroy()
+                        except Exception:
+                            logger.exception("Failed to close window for update")
+
                 webview.create_window(
                     "وكيل",
                     base_url,
@@ -264,6 +278,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 icon_path = _window_icon_path()
                 webview.start(
+                    _watch_update_shutdown,
                     debug=False,
                     private_mode=False,
                     storage_path=str(storage),

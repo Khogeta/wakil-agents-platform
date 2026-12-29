@@ -32,12 +32,14 @@ def make_agent_payload(**overrides: Any) -> dict[str, Any]:
 
 
 def test_health_endpoint(client):
+    from backend.app.version import APP_VERSION
+
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
         "app": "وكيل",
-        "version": "0.1.0",
+        "version": APP_VERSION,
         "database": "sqlite",
         "demo_ready": True,
     }
