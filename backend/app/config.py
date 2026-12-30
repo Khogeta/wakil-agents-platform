@@ -155,6 +155,25 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("OLLAMA_BASE_URL", "WAKIL_OLLAMA_BASE_URL"),
     )
 
+    # تصفّح الويب: DuckDuckGo افتراضياً دون مفتاح، أو مزوّد بحث مهيأ تلقائياً حسب المفاتيح المتاحة.
+    web_search_provider: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("WAKIL_WEB_SEARCH_PROVIDER", "WEB_SEARCH_PROVIDER"),
+    )
+    brave_search_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BRAVE_SEARCH_API_KEY", "WAKIL_BRAVE_SEARCH_API_KEY"),
+    )
+    tavily_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TAVILY_API_KEY", "WAKIL_TAVILY_API_KEY"),
+    )
+    serper_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("SERPER_API_KEY", "WAKIL_SERPER_API_KEY"),
+    )
+    web_browse_timeout_seconds: int = Field(default=15, ge=3, le=120)
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]

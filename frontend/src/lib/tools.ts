@@ -23,6 +23,15 @@ export function toolCountLabel(count: number): string {
   return `${count} أداة`;
 }
 
+export type RiskTone = "low" | "medium" | "high";
+
+export function riskTone(risk: string): RiskTone {
+  const value = (risk || "").trim();
+  if (value.startsWith("عال") || value.startsWith("مرتفع")) return "high";
+  if (value.startsWith("متوسط")) return "medium";
+  return "low";
+}
+
 /**
  * ترتيب عرض الأدوات: الأدوات الأصلية تظهر منفردة، وكل تكامل خارجي (MCP أو REST)
  * يظهر كمجموعة واحدة بعنوانه الذي سمّاه المستخدم وتُطوى أدواته افتراضياً.

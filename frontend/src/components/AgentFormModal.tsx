@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
   Calculator,
+  Camera,
   Check,
   ChevronDown,
   Database,
@@ -35,6 +36,7 @@ import { agentColorVars, formatNumber, toolTitle } from "../lib/format";
 import {
   groupToolCollections,
   isExternalTool,
+  riskTone,
   safeDomId,
   toolCountLabel,
   type ExternalToolGroup,
@@ -166,6 +168,8 @@ const TOOL_ICONS: Record<string, typeof Calculator> = {
   file_create: FilePlus,
   file_edit: SquarePen,
   document_search: FileSearch,
+  screen_capture: Camera,
+  web_browse: Globe,
 };
 
 export function AgentFormModal({
@@ -381,6 +385,16 @@ export function AgentFormModal({
               أداة كتابة محلية · تتطلب موافقة بشرية قبل كل استدعاء
             </span>
           ) : null}
+          {!tool.requires_approval && riskTone(tool.risk_ar) !== "low" && (
+            <span
+              className={`tool-option-source is-risk risk-${riskTone(tool.risk_ar)}`}
+              role="note"
+              title={tool.risk_ar}
+            >
+              <AlertTriangle size={12} />
+              تنبيه عند التفعيل: {tool.risk_ar}
+            </span>
+          )}
         </span>
         <span className={`toggle-check ${checked ? "is-on" : ""}`} aria-hidden="true">
           {checked && <span />}

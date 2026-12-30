@@ -29,6 +29,7 @@ def test_registry_contains_builtin_tools():
         "file_edit",
         "document_search",
         "screen_capture",
+        "web_browse",
     ]
     catalog = registry.catalog()
     assert [item["name"] for item in catalog] == [
@@ -39,6 +40,7 @@ def test_registry_contains_builtin_tools():
         "file_edit",
         "document_search",
         "screen_capture",
+        "web_browse",
     ]
     for item in catalog:
         assert item["title_ar"]

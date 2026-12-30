@@ -119,6 +119,7 @@ def test_tools_endpoint_lists_registered_tools_with_arabic_metadata(client):
         "file_edit",
         "document_search",
         "screen_capture",
+        "web_browse",
     }
     for tool in tools.values():
         assert tool["title_ar"]
@@ -136,6 +137,9 @@ def test_tools_endpoint_lists_registered_tools_with_arabic_metadata(client):
     assert tools["screen_capture"]["requires_approval"] is False
     assert "الشاشة" in tools["screen_capture"]["title_ar"]
     assert tools["screen_capture"]["parameters"]["properties"]["monitor"]["default"] == "primary"
+    assert tools["web_browse"]["requires_approval"] is False
+    assert "متوسط" in tools["web_browse"]["risk_ar"]
+    assert "action" in tools["web_browse"]["parameters"]["properties"]
 
 
 def test_seeded_workspace_stats(client):

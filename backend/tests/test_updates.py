@@ -72,7 +72,7 @@ def test_update_check_reports_newer_release(client, monkeypatch: pytest.MonkeyPa
     import backend.app.updates as updates_module
 
     updates_module.reset_update_cache()
-    fake = _fake_release(tag="v1.1.0")
+    fake = _fake_release(tag="v1.2.0")
     calls: list[str] = []
 
     def fake_fetch(repo: str | None = None) -> dict[str, Any]:
@@ -84,10 +84,10 @@ def test_update_check_reports_newer_release(client, monkeypatch: pytest.MonkeyPa
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["current_version"] == updates_module.APP_VERSION
-    assert body["latest_version"] == "1.1.0"
+    assert body["latest_version"] == "1.2.0"
     assert body["update_available"] is True
-    assert body["release_url"].endswith("/v1.1.0")
-    assert body["release_name"] == "وكيل v1.1.0"
+    assert body["release_url"].endswith("/v1.2.0")
+    assert body["release_name"] == "وكيل v1.2.0"
     assert body["release_notes"] == "- تحديث تجريبي"
     assert body["asset_name"] == "Wakil.exe"
     assert body["asset_size"] == len(b"new-wakil-exe")
@@ -99,7 +99,7 @@ def test_update_check_reports_newer_release(client, monkeypatch: pytest.MonkeyPa
 
     # الفحص التالي يستخدم التخزين المؤقت ما لم يُطلب تجاوزه.
     cached = client.get("/api/updates/check").json()
-    assert cached["latest_version"] == "1.1.0"
+    assert cached["latest_version"] == "1.2.0"
     assert len(calls) == 1
     forced = client.get("/api/updates/check", params={"force": True})
     assert forced.status_code == 200

@@ -11,6 +11,7 @@ from .file_create import FileCreateTool
 from .file_edit import FileEditTool
 from .file_reader import FileReaderTool
 from .screen_capture import ScreenCaptureTool
+from .web_browse import WebBrowseTool
 
 
 class ToolRegistry:
@@ -24,6 +25,7 @@ class ToolRegistry:
             FileEditTool(),
             DocumentSearchTool(),
             ScreenCaptureTool(),
+            WebBrowseTool(),
         ):
             self.register(tool)
 

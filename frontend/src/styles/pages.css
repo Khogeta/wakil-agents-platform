@@ -2052,13 +2052,26 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .risk-chip {
+  max-width: 100%;
   padding: 3px 8px;
-  border-radius: 99px;
+  border-radius: 12px;
   font-size: 9.5px;
   font-weight: 600;
+  line-height: 1.65;
   color: var(--success);
   background: var(--success-soft);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.risk-chip.risk-medium {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.risk-chip.risk-high {
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 
 .tool-example {
@@ -3265,6 +3278,21 @@ input[type="range"]::-moz-range-thumb {
 
 .tool-option-source.is-approval {
   color: var(--amber);
+}
+
+.tool-option-source.is-risk {
+  align-items: flex-start;
+  color: var(--amber);
+  line-height: 1.75;
+}
+
+.tool-option-source.is-risk svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+.tool-option-source.is-risk.risk-high {
+  color: var(--danger);
 }
 
 .status-pill.is-warn {

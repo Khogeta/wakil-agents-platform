@@ -38,6 +38,7 @@ TOOL_TITLES_FALLBACK = {
     "file_edit": "تعديل ملف",
     "document_search": "البحث في المستندات",
     "screen_capture": "التقاط الشاشة",
+    "web_browse": "تصفّح الويب",
 }
 
 
@@ -161,6 +162,25 @@ _TOOL_MODEL_FIELDS: dict[str, tuple[str, ...]] = {
         "captured_at",
         "note_ar",
     ),
+    "web_browse": (
+        "action",
+        "query",
+        "provider",
+        "result_count",
+        "results",
+        "url",
+        "final_url",
+        "title",
+        "description",
+        "domain",
+        "status",
+        "content_type",
+        "content",
+        "returned_chars",
+        "truncated",
+        "fetched_at",
+        "note_ar",
+    ),
 }
 
 
@@ -212,6 +232,15 @@ def _tool_outcome_detail(tool: BaseTool, data: dict[str, Any]) -> str:
         if not count:
             return "لم يُعثر على مقاطع مطابقة في المستندات المرفوعة."
         return f"أُعيدت {count} مقاطع من المستندات المرفوعة مع مراجعها ومصادرها."
+    if tool.name == "web_browse":
+        action = str(data.get("action") or "search")
+        if action == "search":
+            count = data.get("result_count", len(data.get("results") or []))
+            provider = data.get("provider") or "duckduckgo"
+            return f"أُجري بحث ويب عبر {provider} وأُعيدت {count} نتيجة إلى النموذج."
+        url = data.get("final_url") or data.get("url") or ""
+        chars = data.get("returned_chars") or len(str(data.get("content") or ""))
+        return f"جُلب محتوى الصفحة «{url}» ({chars} حرفاً) وأُعيد إلى النموذج كمصدر خارجي غير موثوق."
     if tool.name == "screen_capture":
         width = data.get("width", 0)
         height = data.get("height", 0)

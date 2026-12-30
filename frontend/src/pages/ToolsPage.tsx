@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Calculator,
+  Camera,
   ChevronDown,
   Code2,
   Database,
@@ -22,6 +23,7 @@ import { formatNumber, integrationKindLabel, prettyJson } from "../lib/format";
 import {
   groupToolCollections,
   isExternalTool,
+  riskTone,
   safeDomId,
   toolCountLabel,
   type ExternalToolGroup,
@@ -45,6 +47,8 @@ const TOOL_META: Record<
   file_create: { icon: FilePlus, tone: "teal", step: "إنشاء ملف بموافقة بشرية" },
   file_edit: { icon: SquarePen, tone: "rose", step: "تعديل ملف بموافقة ونسخة احتياطية" },
   document_search: { icon: FileSearch, tone: "sky", step: "بحث دلالي موثّق بالمصادر" },
+  screen_capture: { icon: Camera, tone: "violet", step: "التقاط الشاشة وتحليلها بصرياً" },
+  web_browse: { icon: Globe, tone: "amber", step: "بحث ويب وجلب صفحات عامة" },
 };
 
 export function ToolsPage({
@@ -118,7 +122,9 @@ export function ToolsPage({
             <small>الصلاحية الممنوحة</small>
             <strong>{tool.permission_ar}</strong>
           </div>
-          <span className="risk-chip">مستوى الخطورة: {tool.risk_ar}</span>
+          <span className={`risk-chip risk-${riskTone(tool.risk_ar)}`}>
+            مستوى الخطورة: {tool.risk_ar}
+          </span>
         </div>
 
         <div className="tool-example">
