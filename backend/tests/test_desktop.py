@@ -48,3 +48,27 @@ def test_find_free_port_skips_busy_port():
         chosen = find_free_port(occupied)
     assert chosen != occupied
     assert 1 <= chosen <= 65535
+
+
+def test_single_instance_mutex_detects_existing_instance():
+    import ctypes
+    import sys
+    import uuid
+
+    if sys.platform != "win32":
+        return
+    from desktop import _acquire_single_instance
+
+    name = f"Local\\WakilTestInstance-{uuid.uuid4().hex}"
+    first_ok, first_handle = _acquire_single_instance(name)
+    assert first_ok is True
+    assert first_handle
+    try:
+        second_ok, second_handle = _acquire_single_instance(name)
+        assert second_ok is False
+        assert second_handle is None
+    finally:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+        kernel32.CloseHandle(first_handle)

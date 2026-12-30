@@ -10,6 +10,7 @@ import argparse
 import ctypes
 import json
 import logging
+import os
 import re
 import socket
 import sys
@@ -21,6 +22,97 @@ import webbrowser
 from pathlib import Path
 
 logger = logging.getLogger("wakil.desktop")
+
+WINDOW_TITLE = "وكيل"
+SINGLE_INSTANCE_MUTEX = "Local\\WakilDesktopSingleInstance-v1"
+
+
+def _acquire_single_instance(name: str = SINGLE_INSTANCE_MUTEX) -> tuple[bool, object | None]:
+    """يمنع تشغيل أكثر من نسخة من التطبيق باستخدام Mutex على Windows.
+
+    يعيد (True, handle) للنسخة الأولى، و(False, None) إذا كانت هناك نسخة تعمل
+    بالفعل. على الأنظمة غير Windows يعمل التطبيق دون قفل.
+    """
+    if sys.platform != "win32":
+        return True, None
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_bool
+        ctypes.set_last_error(0)
+        handle = kernel32.CreateMutexW(None, False, name)
+        if not handle:
+            logger.warning(
+                "Could not create single-instance mutex (error %s); continuing.",
+                ctypes.get_last_error(),
+            )
+            return True, None
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return False, None
+        return True, handle
+    except Exception:
+        logger.exception("Single-instance check failed; continuing without lock")
+        return True, None
+
+
+def _focus_existing_window(timeout: float = 8.0) -> bool:
+    """يبحث عن نافذة النسخة العاملة ويستعيدها ويقدّمها للمستخدم."""
+    if sys.platform != "win32":
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+        user32.FindWindowW.restype = ctypes.c_void_p
+        user32.IsWindow.argtypes = [ctypes.c_void_p]
+        user32.IsWindow.restype = ctypes.c_bool
+        user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.ShowWindow.restype = ctypes.c_bool
+        user32.BringWindowToTop.argtypes = [ctypes.c_void_p]
+        user32.BringWindowToTop.restype = ctypes.c_bool
+        user32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+        user32.SetForegroundWindow.restype = ctypes.c_bool
+        user32.FlashWindow.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+        user32.FlashWindow.restype = ctypes.c_bool
+    except Exception:
+        logger.exception("Failed to prepare window focus API")
+        return False
+
+    deadline = time.monotonic() + max(0.5, timeout)
+    while time.monotonic() < deadline:
+        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        if hwnd and user32.IsWindow(hwnd):
+            # SW_RESTORE إذا كانت مصغّرة، وSW_SHOW إذا كانت ظاهرة لكن خلف نوافذ أخرى.
+            user32.ShowWindow(hwnd, 9)
+            user32.ShowWindow(hwnd, 5)
+            user32.BringWindowToTop(hwnd)
+            if not user32.SetForegroundWindow(hwnd):
+                user32.FlashWindow(hwnd, True)
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def _shutdown_and_exit(server: object | None, thread: threading.Thread | None) -> None:
+    """يوقف الخادم المحلي ويُنهي العملية فوراً حتى لا تبقى نسخة في الخلفية.
+
+    بعض مكوّنات WebView2/Python.NET تترك خيوطاً غير خفية (non-daemon) تمنع
+    إنهاء العملية بعد إغلاق النافذة، لذلك نستخدم os._exit بعد إيقاف الخادم.
+    """
+    try:
+        if server is not None:
+            server.should_exit = True  # type: ignore[attr-defined]
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=2.0)
+    except Exception:
+        logger.exception("Error while stopping local server during shutdown")
+    try:
+        logging.shutdown()
+    except Exception:
+        pass
+    os._exit(0)
 
 
 def _window_icon_path() -> Path | None:
@@ -85,7 +177,7 @@ def _show_message(message: str, *, error: bool = False) -> None:
     if sys.platform == "win32":
         try:
             flags = 0x10 if error else 0x40
-            ctypes.windll.user32.MessageBoxW(None, message, "وكيل", flags)
+            ctypes.windll.user32.MessageBoxW(None, message, WINDOW_TITLE, flags)
             return
         except Exception:
             pass
@@ -221,6 +313,15 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     _configure_logging()
+    single_instance_handle: object | None = None
+    if not args.smoke_test:
+        acquired, single_instance_handle = _acquire_single_instance()
+        if not acquired:
+            logger.info("Another Wakil instance is already running; focusing its window.")
+            if not _focus_existing_window():
+                logger.warning("Existing Wakil window was not found to focus.")
+            return 0
+
     port = find_free_port(args.port)
     base_url = f"http://127.0.0.1:{port}"
     server: object | None = None
@@ -256,19 +357,32 @@ def main(argv: list[str] | None = None) -> int:
                 from backend.app.updates import register_shutdown_handler
 
                 shutdown_event = threading.Event()
+                exit_started = threading.Event()
                 register_shutdown_handler(shutdown_event.set)
+
+                def _exit_once() -> None:
+                    if exit_started.is_set():
+                        return
+                    exit_started.set()
+                    _shutdown_and_exit(server, thread)
 
                 def _watch_update_shutdown() -> None:
                     shutdown_event.wait()
-                    time.sleep(0.3)
-                    for window in list(getattr(webview, "windows", []) or []):
+                    # عند طلب التحديث نغلق النافذة أولاً؛ وعند إغلاق المستخدم
+                    # للنافذة تكون مغلقة أصلاً. في الحالتين نُنهي العملية نهائياً.
+                    for open_window in list(getattr(webview, "windows", []) or []):
                         try:
-                            window.destroy()
+                            open_window.destroy()
                         except Exception:
-                            logger.exception("Failed to close window for update")
+                            logger.debug("Window already closed during shutdown", exc_info=True)
+                    time.sleep(0.25)
+                    _exit_once()
 
-                webview.create_window(
-                    "وكيل",
+                def _on_window_closed() -> None:
+                    shutdown_event.set()
+
+                window = webview.create_window(
+                    WINDOW_TITLE,
                     base_url,
                     width=1320,
                     height=880,
@@ -276,6 +390,7 @@ def main(argv: list[str] | None = None) -> int:
                     background_color="#f7f3ea",
                     text_select=True,
                 )
+                window.events.closed += _on_window_closed
                 icon_path = _window_icon_path()
                 webview.start(
                     _watch_update_shutdown,
@@ -284,6 +399,9 @@ def main(argv: list[str] | None = None) -> int:
                     storage_path=str(storage),
                     icon=str(icon_path) if icon_path else None,
                 )
+                # شبكة أمان إذا انتهت حلقة الواجهة دون استدعاء حدث الإغلاق.
+                shutdown_event.set()
+                _exit_once()
                 return 0
             except Exception:
                 logger.exception("Failed to start the pywebview window")
@@ -322,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         if server is not None:
             server.should_exit = True  # type: ignore[attr-defined]
             if thread is not None:
-                thread.join(timeout=10)
+                thread.join(timeout=3)
 
 
 if __name__ == "__main__":

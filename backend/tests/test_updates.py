@@ -53,7 +53,7 @@ def test_version_helpers_and_checksum_parsing():
     )
     from backend.app.version import APP_VERSION
 
-    assert APP_VERSION == "1.0.0"
+    assert parse_version(APP_VERSION) >= (1, 0, 0)
     assert parse_version("v1.2.3") == (1, 2, 3)
     assert parse_version("1.10") == (1, 10, 0)
     assert is_newer_version("1.0.1", "1.0.0") is True
@@ -83,7 +83,7 @@ def test_update_check_reports_newer_release(client, monkeypatch: pytest.MonkeyPa
     response = client.get("/api/updates/check", params={"force": True})
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["current_version"] == "1.0.0"
+    assert body["current_version"] == updates_module.APP_VERSION
     assert body["latest_version"] == "1.1.0"
     assert body["update_available"] is True
     assert body["release_url"].endswith("/v1.1.0")
@@ -105,10 +105,14 @@ def test_update_check_reports_newer_release(client, monkeypatch: pytest.MonkeyPa
     assert forced.status_code == 200
     assert len(calls) == 2
 
-    monkeypatch.setattr(updates_module, "_fetch_latest_release", lambda repo=None: _fake_release(tag="v1.0.0"))
+    monkeypatch.setattr(
+        updates_module,
+        "_fetch_latest_release",
+        lambda repo=None: _fake_release(tag=f"v{updates_module.APP_VERSION}"),
+    )
     same = client.get("/api/updates/check", params={"force": True}).json()
     assert same["update_available"] is False
-    assert same["latest_version"] == "1.0.0"
+    assert same["latest_version"] == updates_module.APP_VERSION
 
 
 def test_update_check_handles_offline_or_missing_release_gracefully(
@@ -126,7 +130,7 @@ def test_update_check_handles_offline_or_missing_release_gracefully(
     assert response.status_code == 200
     body = response.json()
     assert body["update_available"] is False
-    assert body["current_version"] == "1.0.0"
+    assert body["current_version"] == updates_module.APP_VERSION
     assert "تعذّر الاتصال" in body["error"]
     assert body["install_supported"] is False
 
